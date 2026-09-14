@@ -422,9 +422,20 @@ const PropositionStore = (() => {
     if (maxLen === 0) return 1;
     return 1 - (_hcLevenshtein(a, b) / maxLen);
   }
-  const HC_DUPLICATE_THRESHOLD = 0.85;
+  const HC_DUPLICATE_THRESHOLD           = 0.85; // geral — protege contra
+                                                   // falso-positivo tipo
+                                                   // "molécula:hidrogénio/oxigénio"
+  const HC_ADJECTIVE_DUPLICATE_THRESHOLD = 0.70;  // FIX: limiar mais permissivo,
+                                                   // aplicado APENAS quando ambos
+                                                   // os objectos comparados são
+                                                   // ADJETIVO — variação de género/
+                                                   // número ("fina"/"fino"/"finas")
+                                                   // é quase sempre o MESMO facto,
+                                                   // nunca aplicado a SUBSTANTIVO,
+                                                   // onde a distinção de conceitos
+                                                   // deve permanecer estrita.
 
-  function _hasConflict(subject, object, relation, polarity = 1) {
+  function _hasConflict(subject, object, relation, polarity = 1, objectMorphClass = null) {
     const ids = _bySubject.get(subject.toLowerCase()) || new Set();
     for (const id of ids) {
       const p = _props.get(id);
@@ -434,13 +445,24 @@ const PropositionStore = (() => {
       // e sujeito comparados SEPARADAMENTE (nunca a string concatenada —
       // ver nota no PatternLayer sobre falso-positivo com sujeito partilhado).
       const objSim = _hcSimilarity((p.object||'').toLowerCase(), (object||'').toLowerCase());
-      const isNearDuplicate = objSim > HC_DUPLICATE_THRESHOLD && p.relation === relation.code;
+
+      // Limiar dinâmico: só usa o mais permissivo se AMBOS os lados
+      // (o existente E o novo) forem classificados como ADJETIVO — nunca
+      // relaxa a comparação para substantivos ou quando a classe não é
+      // conhecida de um dos lados.
+      const existingIsAdj = p.psiObject?.morphClass === 'ADJETIVO';
+      const newIsAdj       = objectMorphClass === 'ADJETIVO';
+      const threshold = (existingIsAdj && newIsAdj)
+        ? HC_ADJECTIVE_DUPLICATE_THRESHOLD
+        : HC_DUPLICATE_THRESHOLD;
+
+      const isNearDuplicate = objSim > threshold && p.relation === relation.code;
 
       if (isNearDuplicate) {
         if (p.polarity !== polarity) return { type: 'contradiction', existingProp: p };
         return 'duplicate';
       }
-      if (objSim > HC_DUPLICATE_THRESHOLD && relation.code === 'OPPOSES') {
+      if (objSim > threshold && relation.code === 'OPPOSES') {
         return { type: 'opposes', existingProp: p };
       }
     }
@@ -731,7 +753,7 @@ const PropositionStore = (() => {
     }
 
     // Verifica conflicto — agora considera polaridade
-    const conflict = _hasConflict(spo.subject, spo.object, relation, spo.polarity);
+    const conflict = _hasConflict(spo.subject, spo.object, relation, spo.polarity, spo.psiObject?.morphClass);
     if (conflict === 'duplicate') {
       const ids = _bySubject.get(spo.subject.toLowerCase()) || new Set();
       for (const id of ids) {
@@ -899,7 +921,7 @@ const PropositionStore = (() => {
       }
     }
 
-    const conflict = _hasConflict(subject, object, relationObj, polarity);
+    const conflict = _hasConflict(subject, object, relationObj, polarity, psiObject?.morphClass);
     if (conflict === 'duplicate') {
       const ids = _bySubject.get(subject) || new Set();
       for (const id of ids) {
@@ -1018,7 +1040,7 @@ const PropositionStore = (() => {
       return null;
     }
 
-    const conflict = _hasConflict(propA.subject, propB.object, rtA, resultPolarity);
+    const conflict = _hasConflict(propA.subject, propB.object, rtA, resultPolarity, propB.psiObject?.morphClass);
     if (conflict === true) {
       console.warn('[PropStore] Inferência geraria contradição — bloqueada:',
         propA.subject, rtA.label, propB.object);

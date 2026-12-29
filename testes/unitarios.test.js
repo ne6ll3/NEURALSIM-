@@ -1,6 +1,7 @@
 // Testa a própria régua: uma bateria que pontua mal é pior do que não ter bateria.
 const { test } = require('node:test'), assert = require('node:assert');
 const { pontuar, factoGuardado } = require('./lib/pontuar'), { regressoes } = require('./executar');
+const { verificar, Lexico } = require('./linguagem');
 const reservado = require('./dados/reservado.json'), dev = require('./dados/desenvolvimento.json');
 const P = (esperado, termos, x) => ({ esperado, termos, ...x });
 const facto = (id, sujeito, relacao, objecto, x) => ({ id, sujeito, relacao, objecto, origem: 'taught', polaridade: 1, ...x });
@@ -39,4 +40,15 @@ test('tamanho e equilíbrio dos conjuntos', () => {
   assert.equal(dev.factos.length, 20); assert.equal(dev.perguntas.length, 25); assert.equal(q.length, 50);
   assert.equal(new Set(q.map(x => x.id)).size, 50);
   const mesmas = new Set(dev.perguntas.map(p => p.pergunta)); assert.ok(q.every(x => !mesmas.has(x.pergunta)));
+});
+test('interpretação de frases: cada frase dá só os factos que diz', () => {
+  const falhas = require('./dados/linguagem.json').frases.map(verificar).filter(x => !x.ok);
+  assert.deepEqual(falhas, []);
+});
+test('léxico: formas e palavras com várias funções', () => {
+  const v = f => Lexico.verbo(f).filter(x => x.pessoa[0] === '3').map(x => x.lema);
+  for (const [f, l] of Object.entries({ come: 'comer', bombeia: 'bombear', persegue: 'perseguir', destrói: 'destruir', faz: 'fazer', opõe: 'opor', cai: 'cair', foi: 'ser', conduz: 'conduzir' })) assert.ok(v(f).includes(l), f);
+  const causa = Lexico.analisar('causa'); assert.ok(causa.nome && causa.verbos.length);
+  assert.equal(Lexico.singular('capitais'), 'capital'); assert.equal(Lexico.singular('inundações'), 'inundação'); assert.equal(Lexico.singular('zorks'), 'zorks');
+  assert.equal(Lexico.analisar('zork'), null);
 });

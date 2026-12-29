@@ -208,6 +208,47 @@ const CASOS = [
       return [semMemoria === 0 && n === 1, `${semMemoria} factos acessíveis em modo seguro, ${n} depois de recuperar`];
     }, { substituir });
   }],
+
+  // ── Acrescentados na fase 2 ──────────────────────────────────────────────
+  ['quem_faz_o_que_a_quem', 'integridade', () => com(async a => {
+    await a.ensinar('O gato come o peixe.'); await a.ensinar('O peixe come a alga.'); await a.ensinar('O rato é comido pelo gato.');
+    await a.reabrir();
+    const fs = await a.factos(), t = async p => (await a.perguntar(p)).texto;
+    const gato = await t('O que comem os gatos?'), inverso = await t('O peixe come o gato?'), duas = await t('Quem come o peixe?');
+    const ok = fs.length === 3 && sobre(fs, 'peixe', 'gato').length === 0 && sobre(fs, 'gato', 'rato').length === 1 &&
+      /peixe/.test(gato) && /rato/.test(gato) && !/alga/.test(gato) && /^Não sei/.test(inverso) && /duas maneiras/.test(duas);
+    return [ok, `"${gato}" | "${inverso}" | "${duas}"`];
+  })],
+  ['desconhecidas_preservadas', 'integridade', () => com(async a => {
+    const r = await a.ensinar('O zork come blins.'); const antes = (await a.factos()).length;
+    const v = await a.ensinar('O zork glorfa o peixe.'); await a.reabrir();
+    const fs = await a.factos();
+    return [antes === 1 && fs.length === 1 && fs[0].sujeito === 'zork' && fs[0].objecto === 'blins' && /não conheço/.test(r.texto) && /glorfa/.test(v.texto),
+      `${descrever(fs)}; "${r.texto}"; "${v.texto}"`];
+  })],
+  ['ambiguidade_pergunta_e_nao_guarda', 'integridade', () => com(async a => {
+    const r = [];
+    for (const f of ['Come o gato o peixe.', 'O gato viu o rato. Ele fugiu.', 'Isto é importante.', 'O gato que ri é feliz.', 'Conta-me uma história']) r.push((await a.ensinar(f)).texto);
+    const n = (await a.factos()).length;
+    return [n === 0 && /1\).*2\)/.test(r[0]) && /1\).*2\)/.test(r[1]) && r.every(t => /não guardei/i.test(t)), `${n} factos guardados; "${r[0]}"`];
+  })],
+  ['caso_particular_nao_e_regra', 'raciocinio', () => com(async a => {
+    for (const f of ['Alguns gatos são felpudos.', 'O felpudo é um animal quente.', 'O meu cão é preto.', 'Na água, o sal é invisível.', 'O invisível é um mistério.', 'O rei era um tirano.', 'O tirano é um homem.']) await a.ensinar(f);
+    await a.inferir();
+    const fs = await a.factos(), inf = fs.filter(f => f.origem === 'inferred');
+    const r = await a.ensinar('Nem todos os gatos são felpudos.');
+    return [fs.length === 7 && inf.length === 0 && !/contradi/i.test(r.texto) && !fs.some(f => f.sujeito === 'cão'), `${fs.length} factos, conclusões: ${descrever(inf)}; "alguns" e "nem todos": ${/contradi/i.test(r.texto) ? 'contradição' : 'compatíveis'}`];
+  })],
+  ['memoria_anterior_continua_legivel', 'persistencia', () => com(async a => {
+    // Factos gravados pela fase 1: sem superfície, com "qualifier" e com nomes como ENTITY_PERSON_x
+    const base = { predicate: 'é', relation: 'IS', relationLabel: 'é', polarity: 1, confidence: 1, source: 'taught', cycle: 1, createdAt: 1, fireCount: 0, lastUsed: 1, verified: true,
+      derivedFrom: null, state: 'active', context: null, qualifier: null, epistemic: 'ensinado', quarantined: false, history: [] };
+    const antigos = [{ ...base, id: 'p_1_1', subject: 'ENTITY_PERSON_pedro', object: 'professor' }, { ...base, id: 'p_2_1', subject: 'gatos', relation: 'HAS', relationLabel: 'tem', object: 'bigodes' }];
+    await a.lab.abrirComMemoria({ propositions: antigos }); await a.lab.pagina.waitForTimeout(300);
+    const r1 = (await a.perguntar('Quem é o Pedro?')).texto, r2 = (await a.perguntar('O que tem o gato?')).texto;
+    await a.ensinar('O Pedro é professor.'); const n = (await a.factos()).length, c = (await a.ensinar('O gato não tem bigodes.')).texto;
+    return [/Pedro.*professor/.test(r1) && /bigodes/.test(r2) && n === 2 && /contradi/i.test(c), `"${r1}" "${r2}"; repetir não duplica: ${n} factos; negar é detectado: ${/contradi/i.test(c)}`];
+  })],
 ];
 
 async function guiaDeEnsino(opcoes) {

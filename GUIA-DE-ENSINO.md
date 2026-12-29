@@ -117,7 +117,20 @@ Num laboratório, o fogo controlado serve experiências.
 Na física, o fogo é uma reacção de oxidação.
 ```
 
-Esta camada é a mais frágil do sistema actual — o agente não distingue ainda bem entre "isto é sempre verdade" e "isto é verdade neste contexto". Trata frases desta camada como suplementares, não como factos centrais. Se a resposta do agente parecer confundir o contexto com a regra geral, é sinal de que ensinaste a Camada 4 antes de tempo, ou sem Camada 0-3 suficientemente sólida por baixo.
+O contexto fica guardado com o facto e aparece na resposta. Um facto com contexto nunca serve de regra geral: "num incêndio, o fogo destrói" não faz o agente concluir que o fogo destrói sempre.
+
+---
+
+## Como escrever frases que o agente percebe
+
+- Uma ideia por frase. "O gato come peixe e o cão come carne" também serve, e dá dois factos.
+- Qualquer verbo português serve: "O coração bombeia sangue", "O zungueiro vende fruta na rua".
+- Podes usar "todos", "alguns", "nem todos", "nenhum", "raramente", "não", "nunca", "também", "mais alto do que".
+- "Ele" e "ela" funcionam se só houver uma possibilidade. Se houver duas, o agente mostra-as e não guarda nada.
+- Uma palavra que ele não conhece fica guardada tal como a escreveste, sem significado inventado. Um verbo que ele não conhece não é guardado.
+- Evita frases com "que" no meio. Divide "O gato que come peixe é feliz" em duas.
+
+Depois de ensinar, o agente repete o que percebeu. Se a frase repetida não for o que querias dizer, corrige-a.
 
 ---
 

@@ -16,7 +16,8 @@ const MAX_AUDIT  = 100;
 const MAX_ACTIV  = 150;
 
 // ── Worker bootstrap ──────────────────────────────────────────────────────────
-const PATCHES = ['context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity',
+const LEXICO = ['lexico-pt-dados', 'lexico-pt-angola'];
+const PATCHES = ['lexico', 'interprete', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity',
   'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => 'aio-patch-' + n);
 let modoSeguro = false;
 
@@ -28,7 +29,7 @@ function initWorker() {
     // 2. Carrega ficheiro a ficheiro, para saber qual falhou. Se um patch falha,
     // os anteriores já alteraram o núcleo: recomeça-se com um worker limpo só com
     // o núcleo, em vez de deixar um agente a meio.
-    const ficheiros = ['aio-worker-v4', ...(modoSeguro ? [] : PATCHES)].map(n => baseUrl + n + '.js');
+    const ficheiros = ['aio-worker-v4', ...(modoSeguro ? [] : [...LEXICO, ...PATCHES])].map(n => baseUrl + n + '.js');
     const blob = new Blob([`
       let actual;
       try {

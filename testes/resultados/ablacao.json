@@ -1,0 +1,119 @@
+[
+ {
+  "nome": "(todos ligados)",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 0,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-context.js",
+  "factos": 9,
+  "certas": 7,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 9,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-semanticwalker.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 0,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-semantic-depth.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-orchestration.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-propositions.js",
+  "factos": 0,
+  "certas": 1,
+  "criados": 0,
+  "guia": 0,
+  "respostasDiferentes": 23,
+  "comandosAfectados": "/mean /why /walk /reconcile /patterns /synaptic /antipattern /oppose quantidade"
+ },
+ {
+  "nome": "aio-patch-entityframe.js",
+  "factos": 9,
+  "certas": 10,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 3,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-quantity.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-commands.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 10,
+  "respostasDiferentes": 1,
+  "comandosAfectados": "/mean /why /walk /oppose"
+ },
+ {
+  "nome": "aio-patch-patternlayer.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": "/patterns"
+ },
+ {
+  "nome": "aio-patch-import.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": ""
+ },
+ {
+  "nome": "aio-patch-reconciliation.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": "/why /reconcile"
+ },
+ {
+  "nome": "aio-patch-antipattern.js",
+  "factos": 9,
+  "certas": 9,
+  "criados": 9,
+  "guia": 14,
+  "respostasDiferentes": 1,
+  "comandosAfectados": "/synaptic /antipattern"
+ }
+]

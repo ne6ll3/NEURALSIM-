@@ -1,0 +1,12 @@
+{
+  "name": "neuralsim-testes",
+  "private": true,
+  "description": "Bateria de avaliação do NeuralSim Lab. O Lab continua sem dependências.",
+  "scripts": {
+    "avaliar": "node executar.js",
+    "comparar": "node executar.js --comparar",
+    "unitarios": "node --test unitarios.test.js",
+    "ablacao": "node ablacao.js"
+  },
+  "devDependencies": { "playwright": "1.63.0" }
+}

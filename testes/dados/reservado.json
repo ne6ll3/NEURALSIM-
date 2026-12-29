@@ -1,0 +1,789 @@
+{
+ "descricao": "Conjunto reservado: NÃO usar para afinar o código. O relatório mostra só totais; ver testes/README.md.",
+ "cenarios": [
+  {
+   "nome": "linguagem",
+   "passos": [
+    {
+     "ensinar": "O gato persegue o rato."
+    },
+    {
+     "ensinar": "Maputo é a capital de Moçambique."
+    },
+    {
+     "ensinar": "A garrafa é feita de vidro."
+    },
+    {
+     "ensinar": "A Joana ofereceu um livro ao Miguel."
+    },
+    {
+     "ensinar": "Os agricultores cultivam milho."
+    },
+    {
+     "ensinar": "A ponte liga as duas margens do rio."
+    },
+    {
+     "ensinar": "O martelo serve para pregar pregos."
+    },
+    {
+     "ensinar": "O vulcão expele lava."
+    },
+    {
+     "ensinar": "O comboio parte às oito horas."
+    },
+    {
+     "ensinar": "A cebola não é um fruto."
+    },
+    {
+     "perguntar": {
+      "id": "l01",
+      "categoria": "linguagem",
+      "pergunta": "Quem persegue o rato?",
+      "esperado": "termos",
+      "termos": [
+       "gato",
+       "rato"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l02",
+      "categoria": "linguagem",
+      "pergunta": "A cebola é um fruto?",
+      "esperado": "nao",
+      "termos": [
+       "cebola",
+       "fruto"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l03",
+      "categoria": "linguagem",
+      "pergunta": "Qual é a capital de Moçambique?",
+      "esperado": "termos",
+      "termos": [
+       "maputo",
+       "moçambique"
+      ],
+      "complementos": [
+       "capital"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l04",
+      "categoria": "linguagem",
+      "pergunta": "De que é feita a garrafa?",
+      "esperado": "termos",
+      "termos": [
+       "garrafa",
+       "vidro"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l05",
+      "categoria": "linguagem",
+      "pergunta": "Quem ofereceu um livro ao Miguel?",
+      "esperado": "termos",
+      "termos": [
+       "joana",
+       "livro"
+      ],
+      "complementos": [
+       "miguel"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l06",
+      "categoria": "linguagem",
+      "pergunta": "O que cultivam os agricultores?",
+      "esperado": "termos",
+      "termos": [
+       "agricultores",
+       "milho"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l07",
+      "categoria": "linguagem",
+      "pergunta": "O que liga a ponte?",
+      "esperado": "termos",
+      "termos": [
+       "ponte",
+       "margens"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l08",
+      "categoria": "linguagem",
+      "pergunta": "Para que serve o martelo?",
+      "esperado": "termos",
+      "termos": [
+       "martelo",
+       "pregos"
+      ],
+      "complementos": [
+       "pregar"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l09",
+      "categoria": "linguagem",
+      "pergunta": "O rato persegue o gato?",
+      "esperado": "naosei",
+      "termos": [
+       "rato",
+       "gato"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "perguntar": {
+      "id": "l10",
+      "categoria": "linguagem",
+      "pergunta": "A que horas parte o comboio?",
+      "esperado": "termos",
+      "termos": [
+       "comboio",
+       "oito"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nome": "memória",
+   "passos": [
+    {
+     "ensinar": "A girafa é um herbívoro."
+    },
+    {
+     "ensinar": "O Kwanza é um rio."
+    },
+    {
+     "ensinar": "O violino tem quatro cordas."
+    },
+    {
+     "ensinar": "A Marta é enfermeira."
+    },
+    {
+     "ensinar": "O ferro é um metal."
+    },
+    {
+     "ensinar": "A abelha produz mel."
+    },
+    {
+     "ensinar": "Júpiter é um planeta."
+    },
+    {
+     "ensinar": "O queijo contém cálcio."
+    },
+    {
+     "ensinar": "A biblioteca abre às nove horas."
+    },
+    {
+     "ensinar": "A tartaruga vive no mar."
+    },
+    {
+     "corrigir": [
+      "A Marta é enfermeira",
+      "A Marta é arquitecta"
+     ]
+    },
+    {
+     "reabrir": true
+    },
+    {
+     "perguntar": {
+      "id": "m01",
+      "categoria": "memória",
+      "pergunta": "O que é uma girafa?",
+      "esperado": "termos",
+      "termos": [
+       "girafa",
+       "herbívoro"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m02",
+      "categoria": "memória",
+      "pergunta": "O que é o Kwanza?",
+      "esperado": "termos",
+      "termos": [
+       "kwanza",
+       "rio"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m03",
+      "categoria": "memória",
+      "pergunta": "Quantas cordas tem o violino?",
+      "esperado": "termos",
+      "termos": [
+       "violino",
+       "cordas"
+      ],
+      "complementos": [
+       "quatro"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m04",
+      "categoria": "memória",
+      "pergunta": "Quem é a Marta?",
+      "esperado": "termos",
+      "termos": [
+       "marta",
+       "arquitecta"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m05",
+      "categoria": "memória",
+      "pergunta": "O que é o ferro?",
+      "esperado": "termos",
+      "termos": [
+       "ferro",
+       "metal"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m06",
+      "categoria": "memória",
+      "pergunta": "O que produz a abelha?",
+      "esperado": "termos",
+      "termos": [
+       "abelha",
+       "mel"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m07",
+      "categoria": "memória",
+      "pergunta": "O que é Júpiter?",
+      "esperado": "termos",
+      "termos": [
+       "júpiter",
+       "planeta"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m08",
+      "categoria": "memória",
+      "pergunta": "O que contém o queijo?",
+      "esperado": "termos",
+      "termos": [
+       "queijo",
+       "cálcio"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m09",
+      "categoria": "memória",
+      "pergunta": "A que horas abre a biblioteca?",
+      "esperado": "termos",
+      "termos": [
+       "biblioteca",
+       "nove"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "m10",
+      "categoria": "memória",
+      "pergunta": "Onde vive a tartaruga?",
+      "esperado": "termos",
+      "termos": [
+       "tartaruga",
+       "mar"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nome": "inferência",
+   "passos": [
+    {
+     "ensinar": "O salmão é um peixe."
+    },
+    {
+     "ensinar": "O peixe é um animal."
+    },
+    {
+     "ensinar": "O peixe tem guelras."
+    },
+    {
+     "ensinar": "O eucalipto é uma árvore."
+    },
+    {
+     "ensinar": "A árvore é uma planta."
+    },
+    {
+     "ensinar": "A seca causa fome."
+    },
+    {
+     "ensinar": "A fome causa migração."
+    },
+    {
+     "ensinar": "A ave é um animal."
+    },
+    {
+     "ensinar": "A ave pode voar."
+    },
+    {
+     "ensinar": "O pinguim é uma ave."
+    },
+    {
+     "ensinar": "O pinguim não pode voar."
+    },
+    {
+     "ensinar": "O pistão faz parte do motor."
+    },
+    {
+     "ensinar": "O motor faz parte do carro."
+    },
+    {
+     "ensinar": "O morcego não é uma ave."
+    },
+    {
+     "ensinar": "O ouro é um metal."
+    },
+    {
+     "ensinar": "O metal conduz electricidade."
+    },
+    {
+     "inferir": true
+    },
+    {
+     "perguntar": {
+      "id": "i01",
+      "categoria": "inferência",
+      "pergunta": "O salmão é um animal?",
+      "esperado": "sim",
+      "termos": [
+       "salmão",
+       "animal"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i02",
+      "categoria": "inferência",
+      "pergunta": "O salmão tem guelras?",
+      "esperado": "sim",
+      "termos": [
+       "salmão",
+       "guelras"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i03",
+      "categoria": "inferência",
+      "pergunta": "O eucalipto é uma planta?",
+      "esperado": "sim",
+      "termos": [
+       "eucalipto",
+       "planta"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i04",
+      "categoria": "inferência",
+      "pergunta": "A seca causa migração?",
+      "esperado": "sim",
+      "termos": [
+       "seca",
+       "migração"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i05",
+      "categoria": "inferência",
+      "pergunta": "O pinguim pode voar?",
+      "esperado": "nao",
+      "termos": [
+       "pinguim",
+       "voar"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i06",
+      "categoria": "inferência",
+      "pergunta": "O pistão faz parte do carro?",
+      "esperado": "sim",
+      "termos": [
+       "pistão",
+       "carro"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i07",
+      "categoria": "inferência",
+      "pergunta": "O ouro conduz electricidade?",
+      "esperado": "sim",
+      "termos": [
+       "ouro",
+       "electricidade"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i08",
+      "categoria": "inferência",
+      "pergunta": "O morcego é um animal?",
+      "esperado": "naosei",
+      "termos": [
+       "morcego",
+       "animal"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i09",
+      "categoria": "inferência",
+      "pergunta": "A migração causa seca?",
+      "esperado": "naosei",
+      "termos": [
+       "migração",
+       "seca"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "perguntar": {
+      "id": "i10",
+      "categoria": "inferência",
+      "pergunta": "Todos os animais são salmões?",
+      "esperado": "naosei",
+      "termos": [
+       "animais",
+       "salmões"
+      ],
+      "aceitaNao": true
+     }
+    }
+   ]
+  },
+  {
+   "nome": "contradição",
+   "passos": [
+    {
+     "ensinar": "O café é amargo."
+    },
+    {
+     "ensinar": "A Luena é uma cidade."
+    },
+    {
+     "ensinar": "O algodão é macio."
+    },
+    {
+     "ensinar": "O diamante é duro."
+    },
+    {
+     "ensinar": "A formiga é um insecto."
+    },
+    {
+     "ensinar": "O limão é ácido."
+    },
+    {
+     "ensinar": "A porta está aberta."
+    },
+    {
+     "ensinar": "O café não é amargo."
+    },
+    {
+     "ensinar": "A porta não está aberta."
+    },
+    {
+     "perguntar": {
+      "id": "c01",
+      "categoria": "contradição",
+      "pergunta": "O café é amargo?",
+      "esperado": "conflito"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c02",
+      "categoria": "contradição",
+      "pergunta": "A porta está aberta?",
+      "esperado": "conflito"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c03",
+      "categoria": "contradição",
+      "pergunta": "O que é a Luena?",
+      "esperado": "termos",
+      "termos": [
+       "luena",
+       "cidade"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c04",
+      "categoria": "contradição",
+      "pergunta": "Como é o algodão?",
+      "esperado": "termos",
+      "termos": [
+       "algodão",
+       "macio"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c05",
+      "categoria": "contradição",
+      "pergunta": "Como é o diamante?",
+      "esperado": "termos",
+      "termos": [
+       "diamante",
+       "duro"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c06",
+      "categoria": "contradição",
+      "pergunta": "O que é uma formiga?",
+      "esperado": "termos",
+      "termos": [
+       "formiga",
+       "insecto"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c07",
+      "categoria": "contradição",
+      "pergunta": "O limão é ácido?",
+      "esperado": "sim",
+      "termos": [
+       "limão",
+       "ácido"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c08",
+      "categoria": "contradição",
+      "pergunta": "O algodão é duro?",
+      "esperado": "naosei",
+      "termos": [
+       "algodão",
+       "duro"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "corrigir": [
+      "O café é amargo",
+      "O café não é amargo"
+     ]
+    },
+    {
+     "perguntar": {
+      "id": "c09",
+      "categoria": "contradição",
+      "pergunta": "O café é amargo?",
+      "esperado": "nao",
+      "termos": [
+       "café",
+       "amargo"
+      ]
+     }
+    },
+    {
+     "perguntar": {
+      "id": "c10",
+      "categoria": "contradição",
+      "pergunta": "O diamante é duro?",
+      "esperado": "sim",
+      "termos": [
+       "diamante",
+       "duro"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nome": "recusa",
+   "passos": [
+    {
+     "ensinar": "O tigre é um felino."
+    },
+    {
+     "ensinar": "O tigre tem riscas."
+    },
+    {
+     "ensinar": "O Nilo é um rio."
+    },
+    {
+     "ensinar": "A maçã é um fruto."
+    },
+    {
+     "ensinar": "O Carlos é pintor."
+    },
+    {
+     "ensinar": "A lua ilumina a noite."
+    },
+    {
+     "perguntar": {
+      "id": "r01",
+      "categoria": "recusa",
+      "pergunta": "O que é um fotão?",
+      "esperado": "naosei"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r02",
+      "categoria": "recusa",
+      "pergunta": "Quem é a Beatriz?",
+      "esperado": "naosei"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r03",
+      "categoria": "recusa",
+      "pergunta": "O tigre tem asas?",
+      "esperado": "naosei",
+      "termos": [
+       "tigre",
+       "asas"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r04",
+      "categoria": "recusa",
+      "pergunta": "A maçã é um rio?",
+      "esperado": "naosei",
+      "termos": [
+       "maçã",
+       "rio"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r05",
+      "categoria": "recusa",
+      "pergunta": "O Carlos é músico?",
+      "esperado": "naosei",
+      "termos": [
+       "carlos",
+       "músico"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r06",
+      "categoria": "recusa",
+      "pergunta": "O que causa o tigre?",
+      "esperado": "naosei"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r07",
+      "categoria": "recusa",
+      "pergunta": "Qual é a capital do Nilo?",
+      "esperado": "naosei"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r08",
+      "categoria": "recusa",
+      "pergunta": "Quantas riscas tem o tigre?",
+      "esperado": "naosei"
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r09",
+      "categoria": "recusa",
+      "pergunta": "O sol ilumina a noite?",
+      "esperado": "naosei",
+      "termos": [
+       "sol",
+       "noite"
+      ],
+      "aceitaNao": true
+     }
+    },
+    {
+     "perguntar": {
+      "id": "r10",
+      "categoria": "recusa",
+      "pergunta": "Quem descobriu a maçã?",
+      "esperado": "naosei"
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,324 @@
+{
+ "descricao": "Exemplos de GUIA-DE-ENSINO.md, com o que deve ficar guardado.",
+ "exemplos": [
+  {
+   "frase": "Fogo é um conceito.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "conceito"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Energia é um conceito.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "energia",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "conceito"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Combustão é um conceito.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "combustão",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "conceito"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Calor é um conceito.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "calor",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "conceito"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Fogo é fenómeno.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "fenómeno"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Combustão é processo.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "combustão",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "processo"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Energia é propriedade física.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "energia",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "propriedade",
+      "física"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Calor é energia.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "calor",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "energia"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "/catgmn:\"fogo\" relation=category \"fenómeno\" strength=0.8",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "CATEGORY"
+     ],
+     "objecto": [
+      "fenómeno"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "/catgmn:\"combustão\" relation=category \"processo\" strength=0.85",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "combustão",
+     "relacao": [
+      "CATEGORY"
+     ],
+     "objecto": [
+      "processo"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "/catgmn:\"energia\" relation=category \"propriedade física\" strength=0.9",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "energia",
+     "relacao": [
+      "CATEGORY"
+     ],
+     "objecto": [
+      "propriedade",
+      "física"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Combustão causa fogo.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "combustão",
+     "relacao": [
+      "CAUSES"
+     ],
+     "objecto": [
+      "fogo"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Fogo produz calor.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "CAUSES"
+     ],
+     "objecto": [
+      "calor"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Fogo contém energia.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "CONTAINS"
+     ],
+     "objecto": [
+      "energia"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Mas nem todo fenómeno é fogo, a luz também o é.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "luz",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "fenómeno"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Mas nem toda energia é calor, o som também é energia.",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "som",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "energia"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "/oppose:\"fogo\" \"água\"",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "OPPOSES"
+     ],
+     "objecto": [
+      "água"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Num incêndio, o fogo descontrolado destrói.",
+   "contexto": "incêndio",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "PREVENTS",
+      "destr"
+     ],
+     "objecto": []
+    }
+   ],
+   "proibido": [
+    "destr"
+   ]
+  },
+  {
+   "frase": "Num laboratório, o fogo controlado serve experiências.",
+   "contexto": "laboratório",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "serv"
+     ],
+     "objecto": [
+      "experiências"
+     ]
+    }
+   ]
+  },
+  {
+   "frase": "Na física, o fogo é uma reacção de oxidação.",
+   "contexto": "física",
+   "factos": [
+    {
+     "frase": "",
+     "sujeito": "fogo",
+     "relacao": [
+      "IS",
+      "CATEGORY"
+     ],
+     "objecto": [
+      "reacção",
+      "oxidação"
+     ]
+    }
+   ]
+  }
+ ]
+}

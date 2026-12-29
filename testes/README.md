@@ -1,0 +1,40 @@
+# Bateria de testes do Lab
+
+Abre o Lab num Chromium real, com memória vazia em cada cenário, e compara com `resultados/referencia.json`.
+Não altera nada em `Lab/`.
+
+```
+cd testes
+npm install && npx playwright install chromium
+npm run unitarios     # testa a própria pontuação
+npm run comparar      # corre tudo; falha se algum indicador piorar
+npm run avaliar -- --detalhe   # mostra cada resposta do conjunto de desenvolvimento
+npm run ablacao       # desliga um patch de cada vez
+```
+
+`--repetir=3 --gravar-referencia` grava uma nova referência, e só se as três rondas derem o mesmo resultado.
+Uma nova referência só deve entrar num pull request que mostre o antes e o depois.
+
+## O que é medido
+
+| Conjunto | Conteúdo | Para que serve |
+|---|---|---|
+| `dados/desenvolvimento.json` | 20 factos e 25 perguntas | pode ser visto e usado para corrigir |
+| `dados/guia.json` | 20 exemplos do guia de ensino | mede o que o guia promete |
+| `dados/reservado.json` | 50 perguntas, 10 por categoria | **não usar para afinar**; só mostra totais |
+| `criticos.js` | 15 casos | integridade, raciocínio, consistência, persistência, carregamento |
+| `desempenho.js` | tempos e memória | informativo, não bloqueia |
+
+## Como se pontua
+
+Regras fixas, sem modelo de linguagem: correcta, incorrecta, incompleta, recusa apropriada, recusa indevida, sem resposta.
+Os termos esperados têm de aparecer juntos na mesma frase. Se aparecem dispersos, conta como **coincidência**.
+Se a resposta só repete um facto que a própria pergunta acabou de criar, conta como **eco**. Nenhum dos dois é acerto.
+Uma resposta certa acompanhada de frases a mais conta como certa, mas é assinalada como "com ruído".
+
+Cada indicador é comparado em separado. Uma melhoria numa categoria nunca compensa uma perda noutra, nem um caso crítico que deixe de passar.
+
+## Limites
+
+- As 50 perguntas reservadas foram escritas pelo Claude, que também vai corrigir o código. Já foram vistas ao validar a pontuação. São diferentes das de desenvolvimento, mas não são independentes: perguntas escritas pelo Pedro dão uma prova mais forte.
+- Os tempos são do computador onde a bateria corre. Nenhum telemóvel foi medido.

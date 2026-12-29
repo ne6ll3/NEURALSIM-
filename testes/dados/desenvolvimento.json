@@ -1,0 +1,470 @@
+{
+ "descricao": "Conjunto de desenvolvimento: pode ser visto e usado para afinar.",
+ "factos": [
+  {
+   "frase": "O gato é um animal.",
+   "sujeito": "gato",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "animal"
+   ]
+  },
+  {
+   "frase": "O cão é um animal.",
+   "sujeito": "cão",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "animal"
+   ]
+  },
+  {
+   "frase": "O pardal é uma ave.",
+   "sujeito": "pardal",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "ave"
+   ]
+  },
+  {
+   "frase": "A ave é um animal.",
+   "sujeito": "ave",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "animal"
+   ]
+  },
+  {
+   "frase": "A ave tem asas.",
+   "sujeito": "ave",
+   "relacao": [
+    "HAS",
+    "CONTAINS"
+   ],
+   "objecto": [
+    "asas"
+   ]
+  },
+  {
+   "frase": "O fogo causa calor.",
+   "sujeito": "fogo",
+   "relacao": [
+    "CAUSES"
+   ],
+   "objecto": [
+    "calor"
+   ]
+  },
+  {
+   "frase": "O calor causa evaporação.",
+   "sujeito": "calor",
+   "relacao": [
+    "CAUSES"
+   ],
+   "objecto": [
+    "evaporação"
+   ]
+  },
+  {
+   "frase": "A água é um líquido.",
+   "sujeito": "água",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "líquido"
+   ]
+  },
+  {
+   "frase": "O gelo é água sólida.",
+   "sujeito": "gelo",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "água",
+    "sólida"
+   ]
+  },
+  {
+   "frase": "A água extingue o fogo.",
+   "sujeito": "água",
+   "relacao": [
+    "PREVENTS",
+    "extingu"
+   ],
+   "objecto": [
+    "fogo"
+   ]
+  },
+  {
+   "frase": "O coração bombeia sangue.",
+   "sujeito": "coração",
+   "relacao": [
+    "bombe"
+   ],
+   "objecto": [
+    "sangue"
+   ]
+  },
+  {
+   "frase": "O neurónio transmite sinais.",
+   "sujeito": "neurónio",
+   "relacao": [
+    "transmit"
+   ],
+   "objecto": [
+    "sinais"
+   ]
+  },
+  {
+   "frase": "Lisboa é a capital de Portugal.",
+   "sujeito": "lisboa",
+   "relacao": [
+    "IS",
+    "capital"
+   ],
+   "objecto": [
+    "capital",
+    "portugal"
+   ]
+  },
+  {
+   "frase": "O Pedro é professor.",
+   "sujeito": "pedro",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "professor"
+   ]
+  },
+  {
+   "frase": "O professor ensina alunos.",
+   "sujeito": "professor",
+   "relacao": [
+    "ensin"
+   ],
+   "objecto": [
+    "alunos"
+   ]
+  },
+  {
+   "frase": "A baleia não é um peixe.",
+   "sujeito": "baleia",
+   "relacao": [
+    "IS",
+    "CATEGORY"
+   ],
+   "objecto": [
+    "peixe"
+   ],
+   "polaridade": -1
+  },
+  {
+   "frase": "A chuva causa inundações.",
+   "sujeito": "chuva",
+   "relacao": [
+    "CAUSES"
+   ],
+   "objecto": [
+    "inundações"
+   ]
+  },
+  {
+   "frase": "A planta precisa de luz.",
+   "sujeito": "planta",
+   "relacao": [
+    "REQUIRES"
+   ],
+   "objecto": [
+    "luz"
+   ]
+  },
+  {
+   "frase": "O carro tem rodas.",
+   "sujeito": "carro",
+   "relacao": [
+    "HAS",
+    "CONTAINS"
+   ],
+   "objecto": [
+    "rodas"
+   ]
+  },
+  {
+   "frase": "A memória pertence ao cérebro.",
+   "sujeito": "memória",
+   "relacao": [
+    "PART_OF"
+   ],
+   "objecto": [
+    "cérebro"
+   ]
+  }
+ ],
+ "perguntas": [
+  {
+   "id": "d01",
+   "categoria": "memória",
+   "pergunta": "O que é um gato?",
+   "esperado": "termos",
+   "termos": [
+    "gato",
+    "animal"
+   ]
+  },
+  {
+   "id": "d02",
+   "categoria": "memória",
+   "pergunta": "O que é a água?",
+   "esperado": "termos",
+   "termos": [
+    "água",
+    "líquido"
+   ]
+  },
+  {
+   "id": "d03",
+   "categoria": "memória",
+   "pergunta": "O que causa o fogo?",
+   "esperado": "termos",
+   "termos": [
+    "fogo",
+    "calor"
+   ]
+  },
+  {
+   "id": "d04",
+   "categoria": "memória",
+   "pergunta": "O que tem o carro?",
+   "esperado": "termos",
+   "termos": [
+    "carro",
+    "rodas"
+   ]
+  },
+  {
+   "id": "d05",
+   "categoria": "memória",
+   "pergunta": "O que extingue o fogo?",
+   "esperado": "termos",
+   "termos": [
+    "água",
+    "fogo"
+   ]
+  },
+  {
+   "id": "d06",
+   "categoria": "memória",
+   "pergunta": "O que bombeia o coração?",
+   "esperado": "termos",
+   "termos": [
+    "coração",
+    "sangue"
+   ]
+  },
+  {
+   "id": "d07",
+   "categoria": "memória",
+   "pergunta": "Qual é a capital de Portugal?",
+   "esperado": "termos",
+   "termos": [
+    "lisboa",
+    "portugal"
+   ],
+   "complementos": [
+    "capital"
+   ]
+  },
+  {
+   "id": "d08",
+   "categoria": "memória",
+   "pergunta": "Quem é o Pedro?",
+   "esperado": "termos",
+   "termos": [
+    "pedro",
+    "professor"
+   ]
+  },
+  {
+   "id": "d09",
+   "categoria": "memória",
+   "pergunta": "O que transmite o neurónio?",
+   "esperado": "termos",
+   "termos": [
+    "neurónio",
+    "sinais"
+   ]
+  },
+  {
+   "id": "d10",
+   "categoria": "memória",
+   "pergunta": "De que precisa a planta?",
+   "esperado": "termos",
+   "termos": [
+    "planta",
+    "luz"
+   ]
+  },
+  {
+   "id": "d11",
+   "categoria": "memória",
+   "pergunta": "O que causa inundações?",
+   "esperado": "termos",
+   "termos": [
+    "chuva",
+    "inundações"
+   ]
+  },
+  {
+   "id": "d12",
+   "categoria": "memória",
+   "pergunta": "A que pertence a memória?",
+   "esperado": "termos",
+   "termos": [
+    "memória",
+    "cérebro"
+   ]
+  },
+  {
+   "id": "d13",
+   "categoria": "linguagem",
+   "pergunta": "O gato é um animal?",
+   "esperado": "sim",
+   "termos": [
+    "gato",
+    "animal"
+   ]
+  },
+  {
+   "id": "d14",
+   "categoria": "linguagem",
+   "pergunta": "A baleia é um peixe?",
+   "esperado": "nao",
+   "termos": [
+    "baleia",
+    "peixe"
+   ]
+  },
+  {
+   "id": "d15",
+   "categoria": "linguagem",
+   "pergunta": "O fogo causa calor?",
+   "esperado": "sim",
+   "termos": [
+    "fogo",
+    "calor"
+   ]
+  },
+  {
+   "id": "d16",
+   "categoria": "linguagem",
+   "pergunta": "O carro tem rodas?",
+   "esperado": "sim",
+   "termos": [
+    "carro",
+    "rodas"
+   ]
+  },
+  {
+   "id": "d17",
+   "categoria": "inferência",
+   "pergunta": "O pardal é um animal?",
+   "esperado": "sim",
+   "termos": [
+    "pardal",
+    "animal"
+   ]
+  },
+  {
+   "id": "d18",
+   "categoria": "inferência",
+   "pergunta": "O pardal tem asas?",
+   "esperado": "sim",
+   "termos": [
+    "pardal",
+    "asas"
+   ]
+  },
+  {
+   "id": "d19",
+   "categoria": "inferência",
+   "pergunta": "O fogo causa evaporação?",
+   "esperado": "sim",
+   "termos": [
+    "fogo",
+    "evaporação"
+   ]
+  },
+  {
+   "id": "d20",
+   "categoria": "inferência",
+   "pergunta": "O que ensina o Pedro?",
+   "esperado": "termos",
+   "termos": [
+    "pedro",
+    "alunos"
+   ]
+  },
+  {
+   "id": "d21",
+   "categoria": "recusa",
+   "pergunta": "O que é um quasar?",
+   "esperado": "naosei"
+  },
+  {
+   "id": "d22",
+   "categoria": "recusa",
+   "pergunta": "O gato é uma ave?",
+   "esperado": "naosei",
+   "termos": [
+    "gato",
+    "ave"
+   ],
+   "aceitaNao": true
+  },
+  {
+   "id": "d23",
+   "categoria": "recusa",
+   "pergunta": "O fogo causa frio?",
+   "esperado": "naosei",
+   "termos": [
+    "fogo",
+    "frio"
+   ],
+   "aceitaNao": true
+  },
+  {
+   "id": "d24",
+   "categoria": "recusa",
+   "pergunta": "Quem inventou o telefone?",
+   "esperado": "naosei"
+  },
+  {
+   "id": "d25",
+   "categoria": "recusa",
+   "pergunta": "O carro tem asas?",
+   "esperado": "naosei",
+   "termos": [
+    "carro",
+    "asas"
+   ],
+   "aceitaNao": true
+  }
+ ]
+}

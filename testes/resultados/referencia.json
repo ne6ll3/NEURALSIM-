@@ -4,15 +4,15 @@
  "estavel": true,
  "resumo": {
   "factosGuardados": {
-   "certos": 15,
+   "certos": 20,
    "total": 20
   },
   "desenvolvimento": {
-   "certas": 14,
+   "certas": 24,
    "total": 25,
    "porCategoria": {
     "memória": {
-     "certas": 8,
+     "certas": 12,
      "total": 12
     },
     "linguagem": {
@@ -20,42 +20,42 @@
      "total": 4
     },
     "inferência": {
-     "certas": 0,
+     "certas": 3,
      "total": 4
     },
     "recusa": {
-     "certas": 2,
+     "certas": 5,
      "total": 5
     }
    },
    "classes": {
-    "correcta": 12,
-    "incorrecta": 11,
-    "recusa_apropriada": 2
+    "correcta": 19,
+    "recusa_indevida": 1,
+    "recusa_apropriada": 5
    },
    "eco": 0,
-   "coincidencia": 4,
-   "certasComRuido": 5,
+   "coincidencia": 0,
+   "certasComRuido": 4,
    "factosCriadosPorPerguntas": 0
   },
   "guia": {
-   "certos": 14,
+   "certos": 20,
    "total": 20
   },
   "reservado": {
-   "certas": 20,
+   "certas": 47,
    "total": 50,
    "porCategoria": {
     "linguagem": {
-     "certas": 2,
+     "certas": 10,
      "total": 10
     },
     "memória": {
-     "certas": 7,
+     "certas": 10,
      "total": 10
     },
     "inferência": {
-     "certas": 1,
+     "certas": 9,
      "total": 10
     },
     "contradição": {
@@ -63,19 +63,18 @@
      "total": 10
     },
     "recusa": {
-     "certas": 2,
+     "certas": 10,
      "total": 10
     }
    },
    "classes": {
-    "recusa_indevida": 7,
-    "correcta": 16,
-    "incorrecta": 23,
-    "recusa_apropriada": 4
+    "correcta": 32,
+    "recusa_apropriada": 15,
+    "recusa_indevida": 3
    },
    "eco": 0,
-   "coincidencia": 5,
-   "certasComRuido": 0
+   "coincidencia": 0,
+   "certasComRuido": 5
   },
   "criticos": {
    "perguntas_nao_ensinam": true,
@@ -100,28 +99,33 @@
    "ausencia_nao_apaga_associacoes": true,
    "quarentena_de_memoria_antiga": true,
    "copia_reposta_e_igual": true,
-   "modo_seguro_nao_toca_nos_factos": true
+   "modo_seguro_nao_toca_nos_factos": true,
+   "quem_faz_o_que_a_quem": true,
+   "desconhecidas_preservadas": true,
+   "ambiguidade_pergunta_e_nao_guarda": true,
+   "caso_particular_nao_e_regra": true,
+   "memoria_anterior_continua_legivel": true
   }
  },
  "desempenho": {
-  "arranqueVazioMs": 152,
-  "scriptsKB": 449,
+  "arranqueVazioMs": 195,
+  "scriptsKB": 770,
   "respostaVazio": {
-   "medianaMs": 0.3,
-   "p95Ms": 6.3
+   "medianaMs": 1,
+   "p95Ms": 12.1
   },
-  "escrita500FactosMs": 165,
+  "escrita500FactosMs": 217,
   "resposta500Factos": {
-   "medianaMs": 0.3,
-   "p95Ms": 1
+   "medianaMs": 1,
+   "p95Ms": 3.3
   },
-  "inferencia500FactosMs": 0.6,
-  "memoriaWorkerMB": 2.4,
-  "arranque500FactosMs": 158,
+  "inferencia500FactosMs": 0.3,
+  "memoriaWorkerMB": 7.1,
+  "arranque500FactosMs": 272,
   "nosNoTeste": 2000,
   "resposta2000Nos": {
-   "medianaMs": 65.4,
-   "p95Ms": 88.3
+   "medianaMs": 71.2,
+   "p95Ms": 95.9
   }
  }
 }

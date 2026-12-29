@@ -159,136 +159,7 @@ function resolveBuiltinOperator(verbForm) {
   return BUILTIN_VERB_OPERATORS[(verbForm || '').toLowerCase()] || null;
 }
 
-// ── Detecção de declaração de sinonímia ──────────────────────────────────────
-// "Produzir é emitir ou gerar" — três VERBOS ligados por cópula e "ou".
-// Distingue-se de frases normais por TODOS os tokens significativos serem
-// verbos (nenhum substantivo real a funcionar como sujeito/objecto concreto).
 const ARTIGOS = new Set(['o','a','os','as','um','uma','uns','umas']);
-function detectSynonymDeclaration(tokens) {
-  // FIX: hasCopula verifica TODOS os tokens (sem filtro de comprimento) —
-  // "é" tem comprimento 1 e seria erradamente excluído pelo filtro
-  // length>1 usado para identificar verbos de conteúdo substanciais.
-  const allForms    = tokens.filter(t => !t.roles?.isStop).map(t => t.form);
-  const meaningful  = tokens.filter(t => !t.roles?.isStop && t.form?.length > 1);
-  const verbTokens  = meaningful.filter(t => {
-    const mc = t.psi?.morphClass || '';
-    return mc.startsWith('VERBO') && !['é','são','era','será','ser'].includes(t.form);
-  });
-  const hasCopula = allForms.some(f => ['é','são','era','será','ser'].includes(f));
-
-  const hasRealNoun = meaningful.some(t => {
-    const mc = t.psi?.morphClass || '';
-    return (mc === 'SUBSTANTIVO' || mc === 'PROPRIO') &&
-           !verbTokens.includes(t);
-  });
-
-  // Só infinitivos sem artigo. Os substantivos desconhecidos são muitas vezes
-  // classificados como verbos, e "O gato é um animal" registava gato ~ animal.
-  const infinitivos = verbTokens.every(t => /(ar|er|ir|or)$/.test(t.form));
-  const temArtigo   = tokens.some(t => ARTIGOS.has(t.form));
-  if (verbTokens.length >= 2 && hasCopula && !hasRealNoun && infinitivos && !temArtigo) {
-    return { newVerb: verbTokens[0].form, refVerbs: verbTokens.slice(1).map(t => t.form) };
-  }
-  return null;
-}
-
-// ============================================================================
-// CONTEXT EXTRACTOR — remove cláusulas de contexto/locativas do início da
-// frase antes da extracção SPO. Sem isto, "Em casa a aplicação de T destrói
-// tudo" fazia "casa" ser escolhida como sujeito só por ser o primeiro
-// substantivo — mesmo sendo apenas o cenário, não o agente da acção.
-// A cláusula de contexto é preservada como metadado da proposição (`context`),
-// não descartada — fica disponível para /why e para a Camada 4 do ensino
-// por camadas (situações específicas).
-// ============================================================================
-const CONTEXT_MARKERS = new Set([
-  'em','na','no','nas','nos','num','numa','duma','dum',
-  'durante','quando','se','entre','sob','perante','ante','após','apos',
-  'in','at','during','when','if','while',
-]);
-
-// Detecta e separa uma cláusula de contexto do início da frase.
-// Devolve { contextPhrase, remainingTokens } — remainingTokens é sempre
-// um array de tokens (nunca raw string), reconstruído a partir dos tokens
-// originais para não perder a estrutura (psi, roles) já calculada.
-function stripLeadingContext(tokens) {
-  if (!tokens || tokens.length === 0) return { contextPhrase: null, remainingTokens: tokens };
-
-  const first = tokens[0];
-  if (!CONTEXT_MARKERS.has((first.form || '').toLowerCase())) {
-    return { contextPhrase: null, remainingTokens: tokens };
-  }
-
-  // Caso A: há vírgula na sequência de tokens originais (marcada por um
-  // token cujo raw contém ',') — tudo antes da vírgula é contexto
-  const commaTokenIdx = tokens.findIndex(t => (t.raw || t.form || '').includes(','));
-  if (commaTokenIdx !== -1) {
-    const contextTokens = tokens.slice(0, commaTokenIdx + 1);
-    return {
-      contextPhrase:   contextTokens.map(t => t.raw || t.form).join(' ').replace(/,$/, ''),
-      remainingTokens: tokens.slice(commaTokenIdx + 1),
-    };
-  }
-
-  // Caso B: sem vírgula — heurística conservadora. Marcador + stopwords
-  // seguintes + o primeiro token de conteúdo imediato são tratados como
-  // contexto. Avança no máximo até ao primeiro token não-stop.
-  const contextTokens = [first];
-  let i = 1;
-  while (i < tokens.length && tokens[i].roles?.isStop) { contextTokens.push(tokens[i]); i++; }
-  if (i < tokens.length) { contextTokens.push(tokens[i]); i++; }
-
-  return {
-    contextPhrase:   contextTokens.map(t => t.raw || t.form).join(' '),
-    remainingTokens: tokens.slice(i),
-  };
-}
-
-// ============================================================================
-// COMPOUND NOUN PHRASE DETECTOR — "SUBSTANTIVO de SUBSTANTIVO"
-// "A aplicação de calor destrói o gelo" — sem isto, "calor" competia com
-// "gelo" pelo papel de objecto, ou desaparecia. Detecta o padrão head+de+
-// modificador, remove o complemento da extracção SPO principal (evitando
-// que "calor" seja escolhido erradamente como objecto de "destrói"), e
-// devolve o modificador como `qualifier` — preservado, não descartado.
-//
-// HONESTIDADE SOBRE O LIMITE: "de" em português cobre vários sentidos
-// (posse: "casa de João"; composição: "garrafa de vidro"; tema/instrumento:
-// "aplicação de calor"). Esta heurística NÃO distingue esses sentidos —
-// trata-os todos da mesma forma estrutural. A proposição secundária que
-// gera fica marcada como 'inferred', não 'taught', precisamente porque a
-// relação exacta (HAS vs CONTAINS vs outra) é uma aproximação, não uma
-// certeza extraída da frase.
-// ============================================================================
-function detectCompoundNounPhrase(tokens) {
-  if (!tokens || tokens.length < 3) return null;
-
-  for (let i = 0; i < tokens.length - 2; i++) {
-    const head = tokens[i];
-    const prep = tokens[i + 1];
-    const mod  = tokens[i + 2];
-
-    if ((prep.form || '').toLowerCase() !== 'de') continue;
-
-    const headMC = head.psi?.morphClass || '';
-    const modMC  = mod.psi?.morphClass  || '';
-    const headIsNoun = ['SUBSTANTIVO', 'PROPRIO'].includes(headMC);
-    const modIsNoun  = ['SUBSTANTIVO', 'PROPRIO'].includes(modMC);
-
-    if (headIsNoun && modIsNoun) {
-      return { head: head.form, modifier: mod.form, headIdx: i, prepIdx: i + 1, modIdx: i + 2 };
-    }
-  }
-  return null;
-}
-
-// Remove os tokens da preposição "de" e do modificador da sequência,
-// mantendo o "head" — para a extracção SPO principal não competir com o
-// modificador pelo papel de objecto/sujeito
-function removeCompoundComplement(tokens, compound) {
-  if (!compound) return tokens;
-  return tokens.filter((t, idx) => idx !== compound.prepIdx && idx !== compound.modIdx);
-}
 
 function detectRelationType(tokens) {
   const forms = tokens.map(t => t.form.toLowerCase());
@@ -357,11 +228,6 @@ const PropositionStore = (() => {
   const _bySubject   = new Map(); // subjectForm → Set<id>
   const _byPredicate = new Map(); // predicateForm → Set<id>
   const _byRelation  = new Map(); // relationType → Set<id>
-  // Última proposição ensinada com sucesso — usada pelo operador "também"
-  // para propagar estrutura elíptica ("A respiração também." → copia o
-  // predicado+objecto da última proposição para o novo sujeito)
-  let _lastTaughtProp = null;
-
   // Estrutura de uma proposição
   // polarity: +1 = afirmativa ("X é Y"), -1 = negativa ("X não é Y")
   function makeProp(subject, predicate, object, relation, opts = {}) {
@@ -405,6 +271,15 @@ const PropositionStore = (() => {
       pendingReason:  opts.pendingReason || null,
       conflictsWith:  null, // id da afirmação oposta, enquanto não for esclarecida
       quarantined:    false,
+      // Como a frase foi lida (ver aio-patch-interprete.js)
+      preposicao:     opts.preposicao || null,
+      quantificador:  opts.quantificador || null,
+      parcial:        !!opts.parcial,       // vale só para alguns casos: nunca é regra geral
+      tempo:          opts.tempo || null,   // null = presente; r, i, f, c = passado, futuro, condicional
+      complementos:   opts.complementos || [],
+      desconhecidas:  opts.desconhecidas || [], // palavras guardadas como foram escritas
+      superficie:     opts.superficie || null,  // { s, v, o, neg } tal como a pessoa disse
+      frase:          opts.frase || null,
       history:        [],   // mudanças de estado: { ts, de, para, motivo, confianca }
     };
   }
@@ -436,8 +311,27 @@ const PropositionStore = (() => {
     return n;
   }
 
+  // Chave de comparação: sem maiúsculas, com cada nome conhecido no singular
+  // Só para comparar: uma palavra desconhecida também conta no plural
+  const _singular = w => { const s = Lexico.singular(w); return s === w && w.length > 3 && !Lexico.analisar(w) ? w.replace(/s$/, '') : s; };
+  const _chaves = new Map();
+  function _chave(x) {
+    x = String(x || '');
+    let k = _chaves.get(x);
+    if (k === undefined) {
+      if (_chaves.size > 20000) _chaves.clear();
+      _chaves.set(x, k = _calcularChave(x));
+    }
+    return k;
+  }
+  function _calcularChave(x) {
+    return x.toLowerCase().replace(/^entity_person_/, '').split(/\s+/).map(_singular).join(' ');
+  }
+  const VAZIAS = new Set([...ARTIGOS, 'de','do','da','dos','das','e','ou','em','no','na','nos','nas','com','por','para','que']);
+  const _palavras = x => _chave(x).split(' ').filter(w => !VAZIAS.has(w));
+
   function _index(prop) {
-    const s = prop.subject.toLowerCase();
+    const s = _chave(prop.subject);
     const r = prop.relation;
 
     if (!_bySubject.has(s))   _bySubject.set(s, new Set());
@@ -447,9 +341,11 @@ const PropositionStore = (() => {
     _byRelation.get(r).add(prop.id);
 
     if (prop.object) {
-      const o = prop.object.toLowerCase();
-      if (!_byPredicate.has(o)) _byPredicate.set(o, new Set());
-      _byPredicate.get(o).add(prop.id);
+      // pelo todo e por cada palavra: "água sólida" encontra-se por "água"
+      for (const o of new Set([_chave(prop.object), ..._palavras(prop.object)])) {
+        if (!_byPredicate.has(o)) _byPredicate.set(o, new Set());
+        _byPredicate.get(o).add(prop.id);
+      }
     }
   }
 
@@ -458,9 +354,7 @@ const PropositionStore = (() => {
   // serve, porque aproxima "legal" de "ilegal".
   function _sameForm(a, b, adjectivos = false) {
     a = (a || '').toLowerCase(); b = (b || '').toLowerCase();
-    if (a === b) return true;
-    const plural = x => x.replace(/s$/, '');
-    if (plural(a) === plural(b)) return true;
+    if (a === b || _chave(a) === _chave(b)) return true;
     const raiz = x => x.replace(/[oa]s?$/, '');
     return adjectivos && a.length > 3 && raiz(a) === raiz(b);
   }
@@ -469,8 +363,14 @@ const PropositionStore = (() => {
   // Contextos diferentes não se contradizem: "em casa" não é uma regra geral.
   function _sameClaim(c) {
     const familia = r => r === 'CATEGORY' ? 'IS' : r;
-    const ids = _bySubject.get(c.subject.toLowerCase()) || new Set();
-    return Array.from(ids).map(id => _props.get(id)).filter(p => p && p.state !== 'archived' &&
+    const ids = _bySubject.get(_chave(c.subject)) || new Set();
+    const extras = x => (x.complementos || []).join(' ').toLowerCase();
+    // "Alguns são" e "nem todos são" não se contradizem; "todos são" e "nem todos são", sim
+    const mesmoAlcance = p => p.polarity === c.polarity
+      ? !!p.parcial === !!c.parcial && (!c.parcial || p.quantificador === c.quantificador)
+      : !(p.parcial && c.parcial) && (!!p.parcial === !!c.parcial || /^(todos|nenhum)$/.test((p.parcial ? c : p).quantificador || ''));
+    return Array.from(ids).map(id => _props.get(id)).filter(p => p && p.state !== 'archived' && mesmoAlcance(p) &&
+      (p.preposicao || null) === (c.preposicao || null) && (p.tempo || null) === (c.tempo || null) && extras(p) === extras(c) &&
       familia(p.relation) === familia(c.relation.code) &&
       (p.relation === c.relation.code || p.polarity !== c.polarity) &&
       (p.context || '').toLowerCase() === (c.context || '').toLowerCase() &&
@@ -481,7 +381,8 @@ const PropositionStore = (() => {
   function _add(c, opts) {
     const prop = makeProp(c.subject, c.predicate || null, c.object, c.relation, { ...opts,
       polarity: c.polarity, psiSubject: c.psiSubject, psiObject: c.psiObject,
-      context: c.context, qualifier: c.qualifier });
+      context: c.context, qualifier: c.qualifier, preposicao: c.preposicao, quantificador: c.quantificador, parcial: c.parcial,
+      tempo: c.tempo, complementos: c.complementos, desconhecidas: c.desconhecidas, superficie: c.superficie, frase: c.frase });
     _props.set(prop.id, prop);
     _index(prop);
     _persistProp(prop);
@@ -570,7 +471,8 @@ const PropositionStore = (() => {
   }
 
   const PREPOSICOES = new Set(['de','do','da','dos','das','a','ao','à','aos','às']);
-  const NAO_CONCEITO = new Set([...ARTIGOS, ...PREPOSICOES, ...CONTEXT_MARKERS,
+  const NAO_CONCEITO = new Set([...ARTIGOS, ...PREPOSICOES,
+    'em','na','no','nas','nos','num','numa','duma','dum','durante','quando','se','entre','sob','perante','ante','após','apos','in','at','during','when','if','while',
     'não','nem','nunca','jamais','sem','no','not','e','ou','mas','que','quê','qual','quais','quem','quanto','quantos','quantas',
     'onde','como','porquê','porque','também','isso','isto','todos','todas','nenhum','nenhuma']);
   function _isConcept(form) {
@@ -694,57 +596,49 @@ const PropositionStore = (() => {
     };
   }
 
-  // ── Operador "TAMBÉM" — propagação estrutural elíptica ──────────────────────
-  // "A respiração também." ou "A respiração também o faz." → copia o
-  // predicado+objecto da ÚLTIMA proposição ensinada para o novo sujeito.
-  // Não actua em frases completas ("A respiração também produz CO2") —
-  // essas já são extraídas correctamente pela via normal.
-  function _detectTambemEllipsis(rawInput) {
-    const lower = (rawInput || '').toLowerCase();
-    if (!lower.includes('também')) return null;
-    const idx     = lower.indexOf('também');
-    const before  = rawInput.slice(0, idx).trim();
-    const subject = before.replace(/^(a|o|as|os|um|uma)\s+/i, '').trim();
-    const after   = rawInput.slice(idx + 'também'.length).trim().replace(/[.?!]+$/, '');
-    const isElliptical = after.length === 0 || /^(o\s+faz|isso|isto|igual)$/i.test(after);
-    if (!subject || !isElliptical) return null;
-    return { subject };
+  // ── Da leitura da frase para a memória ──────────────────────────────────────
+  // Uma relação só é uma das nativas se o verbo e a preposição corresponderem:
+  // "precisa de luz" é REQUIRES, "produz em Angola" não é CAUSES. As outras
+  // guardam o próprio verbo, sem lhe atribuir significado.
+  const PREP_NATIVA = { REQUIRES: ['de'], PART_OF: ['a', 'de', 'em'], OPPOSES: ['a'], SIMILAR: ['a', 'com'], CATEGORY: ['de'] };
+  function _relacaoDe(v) {
+    const palavra = v.superficie.split(' ').at(-1), base = v.lema.replace(/-se$/, '');
+    const codigo = v.codigo || (v.modal || v.comparacao || base.includes(' ') ? null
+      : SynonymRegistry.resolveOperator(palavra) || SynonymRegistry.resolveOperator(base) || resolveBuiltinOperator(base) || resolveBuiltinOperator(palavra));
+    const nativa = codigo && (!v.prep || PREP_NATIVA[codigo]?.includes(v.prep));
+    const label = v.superficie + (v.prep ? ' ' + v.prep : '');
+    return nativa ? { ...RelationTypes[codigo], label } : { code: v.lema, label, livre: true };
   }
 
-  // ── Operador "MAS" — quebra de simetria localizada ───────────────────────────
-  // "Mas a respiração é um processo biológico, o fogo não."
-  // → ensina a propriedade POSITIVAMENTE no 2º sujeito (respiração)
-  // → ensina a MESMA propriedade NEGATIVAMENTE no 1º sujeito (fogo)
-  // Sem tocar em nenhuma relação partilhada já existente entre eles
-  // (ex: "produz CO2" continua válido para ambos).
-  function _detectMasPattern(rawInput) {
-    const lower = (rawInput || '').toLowerCase();
-    let sliceStart = -1;
+  const _pessoa = x => x.pronome === 'eu' ? EntityFrame.USER_ID : /^(tu|você)$/.test(x.pronome || '') ? EntityFrame.SELF_ID : x.texto;
 
-    if (lower.startsWith('mas ')) sliceStart = 4;
-    else {
-      const idx = lower.indexOf(' mas ');
-      if (idx !== -1) sliceStart = idx + 5;
+  function _claimDe(a, frase) {
+    const ancora = x => x && anchorPsi({ form: x.texto.split(' ')[0], roles: {}, semanticWeight: 0.85 });
+    const quant = a.quantificador;
+    return {
+      subject: _pessoa(a.sujeito), predicate: a.verbo.lema, object: a.objecto ? _pessoa(a.objecto) : null, relation: _relacaoDe(a.verbo),
+      polarity: a.negada ? -1 : 1, psiSubject: ancora(a.sujeito), psiObject: ancora(a.objecto), context: a.contexto, qualifier: null,
+      preposicao: a.verbo.prep, quantificador: quant, parcial: a.parcial, tempo: a.verbo.tempo, complementos: a.complementos, frase,
+      superficie: { s: a.sujeito.superficie, v: a.verbo.superficie, o: a.objecto?.superficie || null, neg: a.negada && !/^(nenhum|nem)/.test(quant || '') ? a.verbo.negacao || 'não' : '' },
+    };
+  }
+
+  // O que foi dito antes, para "ele", "ela", "também" e "o fogo não"
+  let _discurso = [];
+
+  function _ensinarTexto(texto, opts) {
+    const lido = Interprete.ler(texto, _discurso);
+    self._leitura = lido;
+    const claims = lido.afirmacoes.map(a => ({ ..._claimDe(a, texto.trim()), desconhecidas: lido.desconhecidas }))
+      .filter(c => !(c.object && _chave(c.subject) === _chave(c.object)));
+    if (claims.length === 0) return null;
+    if (opts.dryRun || opts.correction || opts.hypothesis) {
+      if (claims.length > 1) return null; // corrigir e confirmar tratam uma só afirmação
+      return opts.dryRun ? { dryRun: true, claim: claims[0] } : _commit(claims[0], opts);
     }
-    if (sliceStart === -1) return null;
-
-    const afterMas = rawInput.slice(sliceStart).trim();
-    const commaIdx = afterMas.indexOf(',');
-    if (commaIdx === -1) return null;
-
-    const clauseB = afterMas.slice(0, commaIdx).trim();
-    const clauseA = afterMas.slice(commaIdx + 1).trim();
-
-    const copulaMatch = clauseB.match(/^(.+?)\s+(?:é|são|foi|era)\s+(.+)$/i);
-    if (!copulaMatch) return null;
-    const subjectB = copulaMatch[1].replace(/^(a|o|as|os|um|uma)\s+/i, '').trim();
-    const property  = copulaMatch[2].trim();
-
-    const negMatch = clauseA.match(/^(.+?)\s+não\b/i);
-    if (!negMatch) return null;
-    const subjectA = negMatch[1].replace(/^(a|o|as|os|um|uma)\s+/i, '').trim();
-
-    return { subjectB, property, subjectA };
+    _discurso = Object.assign(Interprete.referentes(lido.afirmacoes), { ultima: lido.ultima });
+    const feitas = claims.map(c => _commit(c, opts));
+    return feitas.find(r => r.conflict) || (feitas.length === 1 ? feitas[0] : { varias: true, props: feitas });
   }
 
   // ── API pública ─────────────────────────────────────────────────────────────
@@ -756,86 +650,19 @@ const PropositionStore = (() => {
     // ── PRIORIDADE 1: declaração de sinonímia ("produzir é emitir ou gerar") ──
     // Interpretar e corrigir tratam uma só afirmação: sem atalhos de escrita
     const single  = opts.dryRun || opts.correction || opts.hypothesis;
-    const synDecl = single ? null : detectSynonymDeclaration(enrichedTokens || tokens);
-    let resolvedOp = null;
-    if (synDecl) {
-      for (const refVerb of synDecl.refVerbs) {
-        resolvedOp = SynonymRegistry.resolveOperator(refVerb) || resolveBuiltinOperator(refVerb);
-        if (resolvedOp) break;
-      }
-    }
-    if (resolvedOp) {
-      SynonymRegistry.register([synDecl.newVerb, ...synDecl.refVerbs], resolvedOp, opts.confidence || 1.0);
-      console.log('[SynonymRegistry] Registado:', synDecl.newVerb, '~', synDecl.refVerbs.join(', '), '→', resolvedOp);
-
-      return { synonymRegistered: true, operator: resolvedOp, verbs: [synDecl.newVerb, ...synDecl.refVerbs] };
+    const verbos  = single || !rawInput ? null : Interprete.sinonimos(rawInput);
+    const op = verbos && verbos.slice(1).map(v => SynonymRegistry.resolveOperator(v) || resolveBuiltinOperator(v)).find(Boolean);
+    if (op) {
+      SynonymRegistry.register(verbos, op, opts.confidence || 1.0);
+      return { synonymRegistered: true, operator: op, verbs: verbos };
     }
 
-    // ── PRIORIDADE 2: "mas" — quebra de simetria entre dois sujeitos ───────────
-    const masDecl = single ? null : _detectMasPattern(rawInput);
-    if (masDecl) {
-      const tokB = [
-        { form: masDecl.subjectB.toLowerCase(), roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.85,
-          psi: anchorPsi({form:masDecl.subjectB.toLowerCase(),roles:{},semanticWeight:0.85}) },
-        { form: 'é', roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.85,
-          psi: anchorPsi({form:'é',roles:{},semanticWeight:0.85}) },
-        { form: masDecl.property.toLowerCase(), roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.85,
-          psi: anchorPsi({form:masDecl.property.toLowerCase(),roles:{},semanticWeight:0.85}) },
-      ];
-      const tokA = [
-        { form: masDecl.subjectA.toLowerCase(), roles:{isStop:false,isNeg:true,isCausal:false}, semanticWeight:0.85,
-          psi: anchorPsi({form:masDecl.subjectA.toLowerCase(),roles:{},semanticWeight:0.85}) },
-        { form: 'não', roles:{isStop:false,isNeg:true,isCausal:false}, semanticWeight:0.65,
-          psi: anchorPsi({form:'não',roles:{isNeg:true},semanticWeight:0.65}) },
-        { form: 'é', roles:{isStop:false,isNeg:false,isCausal:false,underNegation:true}, semanticWeight:0.85,
-          psi: anchorPsi({form:'é',roles:{},semanticWeight:0.85}) },
-        { form: masDecl.property.toLowerCase(), roles:{isStop:false,isNeg:false,isCausal:false,underNegation:true}, semanticWeight:0.85,
-          psi: anchorPsi({form:masDecl.property.toLowerCase(),roles:{underNegation:true},semanticWeight:0.85}) },
-      ];
-
-      const propB = teach(tokB, tokB, { confidence: 1.0, cycle: opts.cycle });
-      const propA = teach(tokA, tokA, { confidence: 1.0, cycle: opts.cycle });
-
-      return { masApplied: true, positive: propB, negative: propA,
-               subjectB: masDecl.subjectB, subjectA: masDecl.subjectA, property: masDecl.property };
-    }
-
-    // ── PRIORIDADE 3: "também" elíptico — propaga a última estrutura ───────────
-    const tambemDecl = single ? null : _detectTambemEllipsis(rawInput);
-    if (tambemDecl && _lastTaughtProp && _lastTaughtProp.object) {
-      const last = _lastTaughtProp;
-      const tokNew = [
-        { form: tambemDecl.subject.toLowerCase(), roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.85,
-          psi: anchorPsi({form:tambemDecl.subject.toLowerCase(),roles:{},semanticWeight:0.85}) },
-        { form: last.relationLabel, roles:{isStop:false,isNeg:false,isCausal: last.relation==='CAUSES'}, semanticWeight:0.85,
-          psi: anchorPsi({form:last.relationLabel,roles:{},semanticWeight:0.85}) },
-        { form: last.object.toLowerCase(), roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.85,
-          psi: anchorPsi({form:last.object.toLowerCase(),roles:{},semanticWeight:0.85}) },
-      ];
-      const propagated = teach(tokNew, tokNew, { confidence: last.confidence * 0.9, cycle: opts.cycle });
-      return { tambemPropagated: true, from: last.subject, to: tambemDecl.subject, prop: propagated };
-    }
-
-    // ── PRIORIDADE 4: remove cláusula de contexto do início da frase ───────────
-    // "Em casa, a aplicação de calor destrói o gelo" — sem isto, "casa" seria
-    // erradamente escolhido como sujeito por ser o primeiro substantivo.
-    const sourceForContext = enrichedTokens || tokens;
-    const { contextPhrase, remainingTokens } = stripLeadingContext(sourceForContext);
-    let spoTokens = contextPhrase && remainingTokens?.length > 0 ? remainingTokens : tokens;
-    let spoEnrichedTokens = contextPhrase && remainingTokens?.length > 0 ? remainingTokens : enrichedTokens;
-
-    // ── PRIORIDADE 5: detecta sintagma nominal composto ("aplicação de calor") ─
-    // Remove o complemento "de X" da extracção principal, preservando-o
-    // como qualifier. Sem isto, "calor" competia com o objecto real ("gelo")
-    // ou desaparecia sem deixar rasto.
-    const compound = detectCompoundNounPhrase(spoEnrichedTokens || spoTokens);
-    if (compound) {
-      spoTokens         = removeCompoundComplement(spoTokens, compound);
-      spoEnrichedTokens = removeCompoundComplement(spoEnrichedTokens, compound);
-    }
+    // Texto de uma pessoa: só o intérprete o lê. Os comandos (/mean, /catgmn)
+    // chegam já divididos em três partes e seguem o caminho de baixo.
+    if (rawInput && !opts.forceRelation) return _ensinarTexto(rawInput, opts);
 
     // ── Pipeline normal de extracção SPO ────────────────────────────────────────
-    const spo      = _extractSPO(spoTokens, spoEnrichedTokens);
+    const spo      = _extractSPO(tokens, enrichedTokens);
     if (!spo.subject) return null;
     // Uma extracção com "não", "que" ou um verbo no lugar de um conceito falhou.
     // Guardar isso corrompe a memória; é preferível não guardar.
@@ -857,7 +684,7 @@ const PropositionStore = (() => {
     // tipo de" é multi-palavra e não passa pela detecção automática)
     const relation = opts.forceRelation && RelationTypes[opts.forceRelation]
       ? RelationTypes[opts.forceRelation]
-      : detectRelationType(spoEnrichedTokens || spoTokens);
+      : detectRelationType(enrichedTokens || tokens);
 
     // FIX ALARGADO: bloqueia ensino de relações UNKNOWN de forma mais ampla.
     // Antes, só bloqueava quando NÃO havia objecto — mas "A água extingue
@@ -878,7 +705,7 @@ const PropositionStore = (() => {
       return null;
     }
 
-    const claim = { ...spo, relation, context: contextPhrase || null, qualifier: compound?.modifier || null };
+    const claim = { ...spo, relation, context: null, qualifier: null };
     if (opts.dryRun) return { dryRun: true, claim };
 
     const result = _commit(claim, opts);
@@ -886,13 +713,13 @@ const PropositionStore = (() => {
       console.warn('[PropStore] CONFLITO:', spo.subject, relation.code, spo.object);
       return result;
     }
-    if (!opts.hypothesis) _lastTaughtProp = result; // para o operador "também" elíptico
     return result;
   }
 
   // Lê uma frase sem escrever. Passa pelos mesmos patches que o ensino, para
   // que os nomes sejam resolvidos da mesma maneira.
   function parse(texto) {
+    if (!String(texto || '').trim()) return null;
     const tokens = SemanticTokenizer.extract(texto);
     const enriched = typeof CompositionalWeight !== 'undefined' ? CompositionalWeight.compute(tokens).tokens : tokens;
     const r = api.teach(tokens, enriched, { dryRun: true, rawInput: texto });
@@ -973,7 +800,6 @@ const PropositionStore = (() => {
       cycle: opts.cycle || 0,
     });
     if (result.conflict) return { ok: false, conflict: true, existingProp: result.existingProp };
-    _lastTaughtProp = result;
     return { ok: true, prop: result };
   }
 
@@ -997,8 +823,9 @@ const PropositionStore = (() => {
   function _infer(propA, propB) {
     const code = ruleFor(propA, propB);
     if (!code || !propB.object) return null;
-    if (propA.context || propB.context || propA.qualifier || propB.qualifier) return null; // regra geral a partir de caso particular
-    if (propA.subject.toLowerCase() === propB.object.toLowerCase()) return null; // ciclo
+    // uma regra geral não sai de um caso particular, passado ou incompleto
+    if ([propA, propB].some(p => p.context || p.qualifier || p.parcial || p.tempo || p.complementos?.length)) return null;
+    if (_chave(propA.subject) === _chave(propB.object)) return null; // ciclo
 
     let confidence = propA.confidence * propB.confidence * (propB.polarity === -1 ? 0.6 : 0.7);
 
@@ -1014,7 +841,9 @@ const PropositionStore = (() => {
     if (confidence < 0.3) return null;
 
     const c = { subject: propA.subject, predicate: propA.predicate, object: propB.object, relation: RelationTypes[code],
-      polarity: propB.polarity, psiSubject: propA.psiSubject, psiObject: propB.psiObject, context: null, qualifier: null };
+      polarity: propB.polarity, psiSubject: propA.psiSubject, psiObject: propB.psiObject, context: null, qualifier: null,
+      preposicao: code === propB.relation ? propB.preposicao : null,
+      superficie: propA.superficie && propB.superficie && { ...propA.superficie, v: CLASSE.includes(code) ? propA.superficie.v : propB.superficie.v, o: propB.superficie.o, neg: propB.polarity === -1 ? 'não' : '' } };
     const OPOSTAS = 'conclusões opostas';
     const claims  = _sameClaim(c);
     const same    = claims.find(p => p.polarity === c.polarity);
@@ -1042,7 +871,7 @@ const PropositionStore = (() => {
 
   // Busca proposições sobre um sujeito — por defeito, só as utilizáveis
   function queryBySubject(subjectForm, minConfidence = 0.3, includeDeprecated = false) {
-    const ids = _bySubject.get(subjectForm.toLowerCase()) || new Set();
+    const ids = _bySubject.get(_chave(subjectForm)) || new Set();
     return Array.from(ids)
       .map(id => _props.get(id))
       .filter(p => p && p.confidence >= minConfidence &&
@@ -1052,7 +881,7 @@ const PropositionStore = (() => {
 
   // Busca proposições por objecto (busca inversa) — por defeito, só as utilizáveis
   function queryByObject(objectForm, minConfidence = 0.3, includeDeprecated = false) {
-    const ids = _byPredicate.get(objectForm.toLowerCase()) || new Set();
+    const ids = _byPredicate.get(_chave(objectForm)) || new Set();
     return Array.from(ids)
       .map(id => _props.get(id))
       .filter(p => p && p.confidence >= minConfidence &&
@@ -1073,8 +902,7 @@ const PropositionStore = (() => {
   // e do objecto, ou de um sujeito sobre o qual nada mais se sabe.
   function getActiveConflict(forms) {
     const lista = (Array.isArray(forms) ? forms : [forms]).filter(Boolean).map(f => f.toLowerCase());
-    const nome  = x => (x || '').toLowerCase().replace(/^entity_person_/, '');
-    const fala  = x => lista.some(f => _sameForm(nome(f), nome(x), true));
+    const fala  = x => { const ws = _palavras(x); return ws.length > 0 && ws.every(w => lista.some(f => _sameForm(f, w, true))); };
     for (const p of _props.values()) {
       if (p.epistemic !== 'contestado' || p.quarantined || p.state !== 'active' || !fala(p.subject)) continue;
       if (fala(p.object) || queryBySubject(p.subject).length === 0)
@@ -1088,15 +916,15 @@ const PropositionStore = (() => {
   // Devolve o número de proposições marcadas.
   function deprecate(subjectForm, objectForm) {
     if (!subjectForm) return 0;
-    const sLower = subjectForm.toLowerCase();
-    const oLower = objectForm ? objectForm.toLowerCase() : null;
+    const sLower = _chave(subjectForm);
+    const oLower = objectForm ? _chave(objectForm) : null;
     const ids = _bySubject.get(sLower) || new Set();
     let marked = 0;
 
     for (const id of ids) {
       const p = _props.get(id);
       if (!p || p.state === 'deprecated') continue;
-      if (oLower && p.object?.toLowerCase() !== oLower) continue;
+      if (oLower && _chave(p.object) !== oLower) continue;
       p.state        = 'deprecated';
       p.deprecatedAt = Date.now();
       _persistProp(p);
@@ -1192,6 +1020,45 @@ const PropositionStore = (() => {
       .slice(0, maxResults);
   }
 
+  // ── Pergunta → factos que lhe respondem ─────────────────────────────────────
+  // Só compara com o que está guardado: não conclui nada de novo.
+  function procurar(q, serve = _usable) {
+    const rel = _relacaoDe(q.verbo), IGUAL = ['IS', 'CATEGORY'], familia = c => c === 'CATEGORY' ? 'IS' : c;
+    const prep = q.prepPedida || q.verbo.prep, definicao = q.falta === 'sujeito' && rel.code === 'IS';
+    const grau = (guardado, pedido) => {              // 2: o mesmo conceito; 1: contém todas as palavras
+      if (_chave(guardado) === _chave(pedido)) return 2;
+      const g = _palavras(guardado), w = _palavras(pedido);
+      return w.length > 0 && w.every(x => g.includes(x)) ? 1 : 0;
+    };
+    const achados = [];
+    for (const p of _props.values()) {
+      if (!serve(p) || p.confidence < 0.3) continue;
+      const generica = q.falta === 'objecto' && q.verbo.lema === 'fazer' && !IGUAL.includes(p.relation); // "O que faz o coração?"
+      if (!generica && familia(p.relation) !== familia(rel.code) && p.predicate !== q.verbo.lema) continue;
+      const objecto = [p.object, p.qualifier].filter(Boolean).join(' de ');
+      const tudo = [objecto, ...(p.complementos || [])].join(' ');
+      if (q.local ? !/^(em|a|por|de)$/.test(p.preposicao || '') && !(p.complementos || []).some(c => /^(em|n[oa]s?|a[os]*|à)\b/.test(c)) && !p.context
+                  : prep && p.preposicao && prep !== p.preposicao) continue;
+      if (q.falta === 'circunstancia' && !p.context && !p.complementos?.length) continue;
+      let g;
+      if (definicao) {
+        const alvo = _pessoa(q.objecto);
+        g = grau(p.subject, alvo);
+        // "Lisboa é a capital de Portugal" responde a "Qual é a capital de Portugal?"
+        if (g < 2 && q.objecto.definido && (/^(o|a|os|as) /.test(p.superficie?.o || '') || p.qualifier)) g = Math.max(g, grau(objecto, alvo));
+      } else {
+        const a = q.sujeito ? grau(p.subject, _pessoa(q.sujeito)) : 2, b = q.objecto ? Math.max(grau(objecto, _pessoa(q.objecto)), Math.min(1, grau(tudo, _pessoa(q.objecto)))) : 2;
+        g = Math.min(a, b);
+        if (q.falta === 'objecto' && !generica && !p.object && !p.complementos?.length) g = 0;
+      }
+      if (g) achados.push([g, p]);
+    }
+    const melhor = Math.max(0, ...achados.map(a => a[0]));
+    // "O que voa?" pergunta por quem voa; só mostra quem não voa se não houver mais nada
+    const mesmoSinal = q.falta && achados.some(a => a[0] === melhor && (a[1].polarity === -1) === q.negada);
+    return achados.filter(a => !mesmoSinal || (a[1].polarity === -1) === q.negada).filter(a => a[0] === melhor).map(a => a[1]).sort((a, b) => (a.source === 'taught' ? 0 : 1) - (b.source === 'taught' ? 0 : 1) || b.confidence - a.confidence);
+  }
+
   // Aplica as regras às proposições utilizáveis. Chamado pelo AutonomousLoop e
   // depois de cada correcção.
   function runInference() {
@@ -1199,12 +1066,12 @@ const PropositionStore = (() => {
     const base = Array.from(_props.values()).filter(p => _usable(p) && p.source === 'taught' && p.confidence > 0.5 && p.object);
     const bySubj = new Map();
     for (const p of base) {
-      const k = p.subject.toLowerCase();
+      const k = _chave(p.subject);
       if (!bySubj.has(k)) bySubj.set(k, []);
       bySubj.get(k).push(p);
     }
     for (const a of base)
-      for (const b of bySubj.get(a.object.toLowerCase()) || [])
+      for (const b of bySubj.get(_chave(a.object)) || [])
         if (_infer(a, b)) newInferences++;
 
     if (newInferences > 0) console.log('[PropStore] Inferências produzidas:', newInferences);
@@ -1311,7 +1178,7 @@ const PropositionStore = (() => {
   const api = {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
     runInference, warmup, stats, all, getActiveConflict, teachStructured,
-    deprecate, purgeDeprecated, disputeProp, parse, find, confirmClaim, pending, migrateLegacy,
+    deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, find, confirmClaim, pending, migrateLegacy,
     markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },
     synonyms: SynonymRegistry, // expõe directamente para /why e diagnóstico
     get size() { return _props.size; },
@@ -1329,7 +1196,14 @@ const PropResponseBuilder = (() => {
   // Monta uma frase a partir de uma proposição — RESPEITA POLARIDADE
   function propToSentence(prop, lang) {
     if (!prop) return null;
-    const subj = prop.subject.charAt(0).toUpperCase() + prop.subject.slice(1);
+    const maiuscula = x => x.charAt(0).toUpperCase() + x.slice(1);
+    const dito = prop.superficie;
+    if (dito) {
+      // De uma pessoa para a outra "eu" muda de sentido: cita-se a frase
+      if (prop.frase && /^(eu|tu|você)$/i.test(dito.s + '')) return `Disseste: "${prop.frase.replace(/[.\s]+$/, '')}".`;
+      return maiuscula([prop.context && prop.context + ',', dito.s, dito.neg, dito.v, dito.o, ...(prop.complementos || [])].filter(Boolean).join(' ')) + '.';
+    }
+    const subj = maiuscula(prop.subject);
     const neg  = prop.polarity === -1 ? (lang === 'pt' ? 'não ' : "doesn't ") : '';
     // Reconstrói o qualifier na superfície textual: "aplicação de calor"
     // em vez de apenas "aplicação" — preserva a informação capturada pelo
@@ -1387,6 +1261,43 @@ const PropResponseBuilder = (() => {
     return safe[0]; // melhor por score (já ordenados)
   }
 
+  function responderConflito({ existingProp: ep, counterProp }, lang) {
+    const frase = p => (PropResponseBuilder.propToSentence(p, lang) || '').replace(/\.$/, '');
+    const outra = counterProp || { ...ep, polarity: -ep.polarity, superficie: null };
+    return {
+      text: lang === 'pt'
+        ? `Há uma contradição por esclarecer: "${frase(ep)}" e "${frase(outra)}". Qual é a correcta? Responde com /incorrect:"frase errada" /correct:"frase certa".`
+        : `There is an unresolved contradiction: "${frase(ep)}" and "${frase(outra)}". Which one is right? Reply with /incorrect:"wrong sentence" /correct:"right sentence".`,
+      props:      [ep, counterProp].filter(Boolean),
+      confidence: 0.5, // é uma tensão, não uma certeza
+      source:     'conflict',
+      relation:   ep.relation,
+      isConflict: true,
+    };
+  }
+
+  // Responde a uma pergunta com o que está guardado. null se não a soube ler.
+  function responder(pergunta, lang) {
+    const leituras = Interprete.perguntar(pergunta || '');
+    if (leituras.length === 0) return null;
+    const dizer = ps => [...new Set(ps.map(p => PropResponseBuilder.propToSentence(p, lang)))].slice(0, 3).join(' ');
+    const achados = leituras.map(q => PropositionStore.procurar(q)).filter(a => a.length);
+    if (achados.length) {
+      const props = [...new Set(achados.flat())], p = selectBest(props) || props[0];
+      PropositionStore.markUsed(p);
+      const duas = achados.length > 1 && achados[0].some(x => !achados[1].includes(x)) && achados[1].some(x => !achados[0].includes(x));
+      const text = (duas ? 'A pergunta pode ser lida de duas maneiras. ' : '') + (duas ? achados.map(a => dizer(a)).join(' ') : dizer(props));
+      return { text: text + (props.every(x => x.source === 'inferred') ? ' (inferido)' : ''), props: props.slice(0, 3), confidence: Math.max(0.5, p.confidence), source: p.source, relation: p.relation, propId: p.id };
+    }
+    // A única resposta pode ser uma afirmação contestada: diz qual é, em vez de "não sei"
+    const contestado = leituras.flatMap(q => PropositionStore.procurar(q, p => p.epistemic === 'contestado' && !p.quarantined && p.state === 'active'))[0];
+    if (contestado) return responderConflito({ existingProp: contestado, counterProp: PropositionStore.get(contestado.conflictsWith) }, lang);
+    // Sem resposta directa: diz que não sabe, e só depois o que sabe do tema
+    const tema = leituras.map(q => q.sujeito || q.objecto).find(Boolean);
+    const sobre = tema ? PropositionStore.queryBySubject(PropositionStore.entidade(tema)).slice(0, 2) : [];
+    return { text: 'Não sei responder a isso.' + (sobre.length ? ' O que sei sobre o tema: ' + dizer(sobre) : ''), props: sobre, confidence: 0.5, source: 'none', relation: null, isUnknown: true };
+  }
+
   // Constrói resposta a partir de proposições relevantes
   // Retorna { text, props, confidence, source } ou null se não há proposições
   function build(tokens, enrichedTokens, speechAct, lang, cycle) {
@@ -1395,22 +1306,20 @@ const PropResponseBuilder = (() => {
     // Se o utilizador acabou de contradizer uma crença existente, a resposta
     // deve reconhecer a tensão, não reafirmar a crença antiga como se nada
     // tivesse acontecido.
-    const conflito = PropositionStore.getActiveConflict(
+    const conflito = self._lastConflict?.counterProp ? self._lastConflict : PropositionStore.getActiveConflict(
       (enrichedTokens || tokens).filter(t => !t.roles?.isStop).map(t => t.form));
-    if (conflito) {
-      const ep = conflito.existingProp;
-      const frase = p => (PropResponseBuilder.propToSentence(p, lang) || '').replace(/\.$/, '');
-      const outra = conflito.counterProp || { ...ep, polarity: -ep.polarity };
-      return {
-        text: lang === 'pt'
-          ? `Há uma contradição por esclarecer: "${frase(ep)}" e "${frase(outra)}". Qual é a correcta? Responde com /incorrect:"frase errada" /correct:"frase certa".`
-          : `There is an unresolved contradiction: "${frase(ep)}" and "${frase(outra)}". Which one is right? Reply with /incorrect:"wrong sentence" /correct:"right sentence".`,
-        props:      [ep, conflito.counterProp].filter(Boolean),
-        confidence: 0.5, // é uma tensão, não uma certeza
-        source:     'conflict',
-        relation:   ep.relation,
-        isConflict: true,
-      };
+    if (conflito) return responderConflito(conflito, lang);
+
+    if (self._ensinadas?.length) {
+      const novas = self._leitura?.desconhecidas || [];
+      const nota = novas.length ? ` Guardei "${novas.join('", "')}" tal como escreveste, porque não conheço ${novas.length > 1 ? 'essas palavras' : 'essa palavra'}.` : '';
+      const p = self._ensinadas[0];
+      return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang)).join(' ') + nota, props: self._ensinadas,
+        confidence: 1, source: p.source, relation: p.relation, propId: p.id };
+    }
+    if (self._operacao === 'perguntar') {
+      const r = responder(self._entrada, lang);
+      if (r) return r;
     }
 
     const relevant = PropositionStore.queryRelevant(enrichedTokens || tokens, 4);
@@ -1455,6 +1364,15 @@ const PropResponseBuilder = (() => {
 
   return { build, propToSentence, selectBest };
 })();
+
+// Uma frase que não foi percebida não é guardada, e a pessoa fica a saber porquê
+const SAUDACAO = /^(olá|oi|bom dia|boa tarde|boa noite|obrigad[oa]|adeus|até|tudo bem|sim|não|ok|está bem|desculpa)(?=[\s,.!]|$)/i;
+function explicarLeitura(l, texto) {
+  if (!l || !l.motivo || SAUDACAO.test(texto.trim())) return null;
+  if (l.leituras) return `Esta frase pode ser lida de mais do que uma maneira: ${l.descricoes.map((d, i) => `${i + 1}) ${d}`).join('; ')}. Não guardei nenhuma. Escreve só a que queres dizer.`;
+  const palavras = texto.trim().split(/\s+/).length;
+  return palavras >= 3 || (l.verbo && palavras >= 2) ? `Não guardei esta frase. ${l.motivo}.` : null;
+}
 
 // ============================================================================
 // PATCH DE INTEGRAÇÃO
@@ -1507,6 +1425,7 @@ const PropResponseBuilder = (() => {
       self._respostaOperacao = null;
       self._lastTaughtProp = null;
       self._lastConflict   = null;
+      self._entrada = inputStr; self._leitura = null; self._ensinadas = null;
 
       if (op.operacao === 'ensinar') {
         // rawInput é essencial para os operadores "mas" e "também", que
@@ -1522,6 +1441,9 @@ const PropResponseBuilder = (() => {
             `Já me corrigiste isto antes. Se afinal está certo, responde /confirmar:"${inputStr.replace(/["]/g, '').replace(/[.!\s]+$/, '')}".`;
         } else {
           self._lastTaughtProp = taught;
+          if (taught?.synonymRegistered) self._respostaOperacao = `Passo a usar ${taught.verbs.map(v => `"${v}"`).join(', ')} como verbos com o mesmo sentido.`;
+          self._ensinadas = !taught || taught.synonymRegistered ? null : taught.varias ? taught.props : [taught];
+          if (!taught) self._respostaOperacao = explicarLeitura(self._leitura, inputStr);
         }
       } else if (op.operacao === 'supor') {
         const h = SemanticTokenizer.extract(op.texto);
@@ -1671,6 +1593,9 @@ function isInputKnown(tokens) {
     const original = _origSynth.call(this, opts);
 
     if (original) {
+      // O percurso geométrico junta conceitos próximos sem os relacionar: o texto
+      // que produz não é conhecimento, e não é mostrado como resposta.
+      original.text        = lang === 'pt' ? 'Não sei. Ainda não aprendi nada que responda a isto.' : "I don't know. I haven't learned anything that answers this yet.";
       original.propUsed    = false;
       original.propMissing = PropositionStore.size === 0;
     }

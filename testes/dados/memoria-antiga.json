@@ -1,0 +1,1298 @@
+{
+ "descricao": "Memória gravada pelo Lab anterior à Fase 1 (commit 437d9ca), para testar a quarentena.",
+ "tabelas": {
+  "nodes": [
+   {
+    "id": "n_1798582117385_j9m14wp38",
+    "type": "emergent",
+    "layer": 0,
+    "signature": {
+     "lexical": "O pardal é uma ave.",
+     "tokens": [
+      "o",
+      "pardal",
+      "é",
+      "uma",
+      "ave"
+     ],
+     "psiTokens": [
+      {
+       "raw": "O",
+       "form": "o",
+       "position": 0,
+       "roles": {
+        "isStop": true,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.05,
+       "negationChain": null,
+       "psi": {
+        "r": 0.026250000000000002,
+        "theta": 359,
+        "z": 0,
+        "morphClass": "STOPWORD",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "o"
+       }
+      },
+      {
+       "raw": "pardal",
+       "form": "pardal",
+       "position": 1,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.6,
+       "negationChain": "POS::pardal",
+       "psi": {
+        "r": 0.48,
+        "theta": 225,
+        "z": 0.15,
+        "morphClass": "ADJETIVO",
+        "W_lex": {
+         "log": 0.2,
+         "emoc": 0.5,
+         "abs": 0.2,
+         "inf": 0.1
+        },
+        "form": "pardal"
+       }
+      },
+      {
+       "raw": "é",
+       "form": "é",
+       "position": 2,
+       "roles": {
+        "isStop": true,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.05,
+       "negationChain": null,
+       "psi": {
+        "r": 0.026250000000000002,
+        "theta": 359,
+        "z": 0,
+        "morphClass": "STOPWORD",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "é"
+       }
+      },
+      {
+       "raw": "uma",
+       "form": "uma",
+       "position": 3,
+       "roles": {
+        "isStop": true,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.05,
+       "negationChain": null,
+       "psi": {
+        "r": 0.026250000000000002,
+        "theta": 359,
+        "z": 0,
+        "morphClass": "STOPWORD",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "uma"
+       }
+      },
+      {
+       "raw": "ave",
+       "form": "ave",
+       "position": 4,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.6,
+       "negationChain": "POS::ave",
+       "psi": {
+        "r": 0.6400000000000001,
+        "theta": 135,
+        "z": 0.1,
+        "morphClass": "VERBO_PRESENTE",
+        "W_lex": {
+         "log": 0.3,
+         "emoc": 0.3,
+         "abs": 0.2,
+         "inf": 0.2
+        },
+        "form": "ave"
+       }
+      }
+     ],
+     "psi": {
+      "r": 0.6400000000000001,
+      "theta": 135,
+      "z": 0.1,
+      "morphClass": "VERBO_PRESENTE",
+      "W_lex": {
+       "log": 0.3,
+       "emoc": 0.3,
+       "abs": 0.2,
+       "inf": 0.2
+      },
+      "form": "ave"
+     }
+    },
+    "weight": 0.15000000000000002,
+    "activation": 0.1311801922485963,
+    "lastFired": 1798582117435,
+    "fireCount": 5,
+    "x": 513.5431304796018,
+    "y": 301.7495497999013,
+    "created": 1798582117386,
+    "activationSources": {
+     "resonance": 0.131,
+     "context": 0,
+     "episodic": 0,
+     "autonomous": 0
+    },
+    "emotionalHistory": {
+     "samples": 3,
+     "avgFrustration": 0,
+     "avgArousal": 0.43999999999999995,
+     "avgConfidence": 0.4572686163312206,
+     "avgSurprise": 0,
+     "tensionEvents": 0,
+     "peakFrustration": 0,
+     "lastEmotionalCycle": 5
+    },
+    "signatureTokens": [
+     "o",
+     "pardal",
+     "é",
+     "uma",
+     "ave."
+    ]
+   },
+   {
+    "id": "n_1798582117404_ufejyhdyx",
+    "type": "emergent",
+    "layer": 0,
+    "signature": {
+     "lexical": "O calor causa evaporação.",
+     "tokens": [
+      "o",
+      "calor",
+      "causa",
+      "evaporação"
+     ],
+     "psiTokens": [
+      {
+       "raw": "O",
+       "form": "o",
+       "position": 0,
+       "roles": {
+        "isStop": true,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.05,
+       "negationChain": null,
+       "psi": {
+        "r": 0.026250000000000002,
+        "theta": 359,
+        "z": 0,
+        "morphClass": "STOPWORD",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "o"
+       }
+      },
+      {
+       "raw": "calor",
+       "form": "calor",
+       "position": 1,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.6,
+       "negationChain": "POS::calor",
+       "psi": {
+        "r": 0.576,
+        "theta": 48,
+        "z": 0.1,
+        "morphClass": "SUBSTANTIVO",
+        "W_lex": {
+         "log": 0.4,
+         "emoc": 0.2,
+         "abs": 0.3,
+         "inf": 0.1
+        },
+        "form": "calor"
+       }
+      },
+      {
+       "raw": "causa",
+       "form": "causa",
+       "position": 2,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": true,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.9,
+       "negationChain": "POS::causa",
+       "psi": {
+        "r": 0.6839999999999999,
+        "theta": 35,
+        "z": 0.1,
+        "morphClass": "SUBSTANTIVO",
+        "W_lex": {
+         "log": 0.4,
+         "emoc": 0.2,
+         "abs": 0.3,
+         "inf": 0.1
+        },
+        "form": "causa"
+       }
+      },
+      {
+       "raw": "evaporação",
+       "form": "evaporação",
+       "position": 3,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.6,
+       "negationChain": "POS::evaporação",
+       "psi": {
+        "r": 0.6400000000000001,
+        "theta": 135,
+        "z": 0.1,
+        "morphClass": "VERBO_PRESENTE",
+        "W_lex": {
+         "log": 0.3,
+         "emoc": 0.3,
+         "abs": 0.2,
+         "inf": 0.2
+        },
+        "form": "evaporação"
+       }
+      }
+     ],
+     "psi": {
+      "r": 0.6839999999999999,
+      "theta": 35,
+      "z": 0.1,
+      "morphClass": "SUBSTANTIVO",
+      "W_lex": {
+       "log": 0.4,
+       "emoc": 0.2,
+       "abs": 0.3,
+       "inf": 0.1
+      },
+      "form": "causa"
+     }
+    },
+    "weight": 0.1,
+    "activation": 0.43774963553930346,
+    "lastFired": 1798582117429,
+    "fireCount": 0,
+    "x": 682.0081779423438,
+    "y": 527.8874454133487,
+    "created": 1798582117404,
+    "emotionalHistory": {
+     "samples": 4,
+     "avgFrustration": 0,
+     "avgArousal": 0.3899999999999999,
+     "avgConfidence": 0.41863208421364767,
+     "avgSurprise": 0,
+     "tensionEvents": 0,
+     "peakFrustration": 0,
+     "lastEmotionalCycle": 8
+    },
+    "signatureTokens": [
+     "o",
+     "calor",
+     "causa",
+     "evaporação."
+    ]
+   },
+   {
+    "id": "n_1798582117414_yt5s90okz",
+    "type": "emergent",
+    "layer": 0,
+    "signature": {
+     "lexical": "O Pedro é professor.",
+     "tokens": [
+      "o",
+      "pedro",
+      "é",
+      "professor"
+     ],
+     "psiTokens": [
+      {
+       "raw": "O",
+       "form": "o",
+       "position": 0,
+       "roles": {
+        "isStop": true,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.05,
+       "negationChain": null,
+       "psi": {
+        "r": 0.026250000000000002,
+        "theta": 359,
+        "z": 0,
+        "morphClass": "STOPWORD",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "o"
+       }
+      },
+      {
+       "raw": "Pedro",
+       "form": "pedro",
+       "position": 1,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": "PROPER"
+       },
+       "semanticWeight": 0.95,
+       "negationChain": "POS::pedro",
+       "psi": {
+        "r": 0.9262499999999999,
+        "theta": 57,
+        "z": 0.1,
+        "morphClass": "PROPRIO",
+        "W_lex": {
+         "log": 0.5,
+         "emoc": 0.2,
+         "abs": 0.2,
+         "inf": 0.1
+        },
+        "form": "pedro"
+       }
+      },
+      {
+       "raw": "é",
+       "form": "é",
+       "position": 2,
+       "roles": {
+        "isStop": true,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.05,
+       "negationChain": null,
+       "psi": {
+        "r": 0.026250000000000002,
+        "theta": 359,
+        "z": 0,
+        "morphClass": "STOPWORD",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "é"
+       }
+      },
+      {
+       "raw": "professor",
+       "form": "professor",
+       "position": 3,
+       "roles": {
+        "isStop": false,
+        "isNeg": false,
+        "isIntens": false,
+        "isHedge": false,
+        "isCausal": false,
+        "underNegation": false,
+        "entityType": null
+       },
+       "semanticWeight": 0.6,
+       "negationChain": "POS::professor",
+       "psi": {
+        "r": 0.5599999999999999,
+        "theta": 120,
+        "z": 0.1,
+        "morphClass": "VERBO_INF",
+        "W_lex": {
+         "log": 0.25,
+         "emoc": 0.25,
+         "abs": 0.25,
+         "inf": 0.25
+        },
+        "form": "professor"
+       }
+      }
+     ],
+     "psi": {
+      "r": 0.9262499999999999,
+      "theta": 57,
+      "z": 0.1,
+      "morphClass": "PROPRIO",
+      "W_lex": {
+       "log": 0.5,
+       "emoc": 0.2,
+       "abs": 0.2,
+       "inf": 0.1
+      },
+      "form": "pedro"
+     }
+    },
+    "weight": 0.1,
+    "activation": 0.40190468607718594,
+    "lastFired": 1798582117435,
+    "fireCount": 0,
+    "x": 585.9173654578831,
+    "y": 247.00212794034425,
+    "created": 1798582117414,
+    "emotionalHistory": {
+     "samples": 3,
+     "avgFrustration": 0,
+     "avgArousal": 0.3799999999999999,
+     "avgConfidence": 0.41107775183167156,
+     "avgSurprise": 0,
+     "tensionEvents": 0,
+     "peakFrustration": 0,
+     "lastEmotionalCycle": 8
+    },
+    "signatureTokens": [
+     "o",
+     "pedro",
+     "é",
+     "professor."
+    ]
+   }
+  ],
+  "synapses": [
+   {
+    "source": "n_1798582117404_ufejyhdyx",
+    "target": "n_1798582117414_yt5s90okz",
+    "weight": 0.03,
+    "created": 1798582118357,
+    "lastReinforced": 1798582118357,
+    "pruned": false,
+    "id": 1
+   },
+   {
+    "source": "n_1798582117414_yt5s90okz",
+    "target": "n_1798582117419_jx2kx46s4",
+    "weight": 0.03,
+    "created": 1798582118357,
+    "lastReinforced": 1798582118357,
+    "pruned": false,
+    "id": 2
+   },
+   {
+    "source": "n_1798582117419_jx2kx46s4",
+    "target": "n_1798582117385_j9m14wp38",
+    "weight": 0.03,
+    "created": 1798582118357,
+    "lastReinforced": 1798582118357,
+    "pruned": false,
+    "id": 3
+   }
+  ],
+  "episodes": [
+   {
+    "id": 1,
+    "cycle": 1,
+    "timestamp": 1798582117387,
+    "input": "O pardal é uma ave.",
+    "response": "Pardal é ave."
+   },
+   {
+    "id": 2,
+    "cycle": 2,
+    "timestamp": 1798582117399,
+    "input": "O fogo causa calor.",
+    "response": "Fogo causa calor."
+   },
+   {
+    "id": 3,
+    "cycle": 3,
+    "timestamp": 1798582117404,
+    "input": "O calor causa evaporação.",
+    "response": "Calor causa evaporação."
+   },
+   {
+    "id": 4,
+    "cycle": 4,
+    "timestamp": 1798582117414,
+    "input": "O Pedro é professor.",
+    "response": "ENTITY_PERSON_pedro é professor."
+   },
+   {
+    "id": 5,
+    "cycle": 5,
+    "timestamp": 1798582117419,
+    "input": "A chuva causa inundações.",
+    "response": "Chuva causa inundações."
+   },
+   {
+    "id": 6,
+    "cycle": 6,
+    "timestamp": 1798582117429,
+    "input": "O carro tem rodas.",
+    "response": "Carro tem rodas."
+   },
+   {
+    "id": 7,
+    "cycle": 7,
+    "timestamp": 1798582117435,
+    "input": "O sal é um mineral.",
+    "response": "Sal é mineral."
+   },
+   {
+    "id": 8,
+    "cycle": 8,
+    "timestamp": 1798582122660,
+    "input": "O fogo causa frio?",
+    "response": "Fogo causa calor. Fogo causa frio."
+   },
+   {
+    "id": 9,
+    "cycle": 9,
+    "timestamp": 1798582122667,
+    "input": "O carro tem asas?",
+    "response": "Carro tem rodas. Carro tem asas."
+   },
+   {
+    "id": 10,
+    "cycle": 10,
+    "timestamp": 1798582122682,
+    "input": "O que causa inundações?",
+    "response": "Causa causa inundações. Chuva causa inundações."
+   },
+   {
+    "id": 11,
+    "cycle": 11,
+    "timestamp": 1798582122689,
+    "input": "O pardal tem asas?",
+    "response": "Pardal é ave. Pardal tem asas."
+   }
+  ],
+  "propositions": [
+   {
+    "id": "p_10_1798582117448",
+    "subject": "x1",
+    "predicate": null,
+    "object": "x2",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117448,
+    "fireCount": 0,
+    "lastUsed": 1798582117448,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_11_1798582117450",
+    "subject": "x2",
+    "predicate": null,
+    "object": "x3",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117450,
+    "fireCount": 0,
+    "lastUsed": 1798582117450,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_12_1798582117452",
+    "subject": "x1",
+    "predicate": null,
+    "object": "x3",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": -1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117452,
+    "fireCount": 0,
+    "lastUsed": 1798582117452,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_13_1798582117453",
+    "subject": "tubarão",
+    "predicate": null,
+    "object": "mamífero",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": -1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117453,
+    "fireCount": 0,
+    "lastUsed": 1798582117453,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_14_1798582117455",
+    "subject": "mamífero",
+    "predicate": null,
+    "object": "vertebrado",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117455,
+    "fireCount": 0,
+    "lastUsed": 1798582117455,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_15_1798582122659",
+    "subject": "fogo",
+    "predicate": null,
+    "object": "frio",
+    "relation": "CAUSES",
+    "relationLabel": "causa",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 15,
+    "createdAt": 1798582122659,
+    "fireCount": 0,
+    "lastUsed": 1798582122659,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_16_1798582122666",
+    "subject": "carro",
+    "predicate": "tem",
+    "object": "asas",
+    "relation": "HAS",
+    "relationLabel": "tem",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 17,
+    "createdAt": 1798582122666,
+    "fireCount": 0,
+    "lastUsed": 1798582122666,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_17_1798582122681",
+    "subject": "causa",
+    "predicate": null,
+    "object": "inundações",
+    "relation": "CAUSES",
+    "relationLabel": "causa",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 19,
+    "createdAt": 1798582122681,
+    "fireCount": 1,
+    "lastUsed": 1798582122682,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_18_1798582122689",
+    "subject": "pardal",
+    "predicate": "tem",
+    "object": "asas",
+    "relation": "HAS",
+    "relationLabel": "tem",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 21,
+    "createdAt": 1798582122689,
+    "fireCount": 0,
+    "lastUsed": 1798582122689,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_19_1798582122702",
+    "subject": "sal",
+    "predicate": null,
+    "object": "composto",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 22,
+    "createdAt": 1798582122702,
+    "fireCount": 0,
+    "lastUsed": 1798582122702,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null,
+    "quantities": [
+     {
+      "quantity": 1,
+      "unit": null,
+      "concept": "composto",
+      "tokenIndex": 3
+     }
+    ]
+   },
+   {
+    "id": "p_1_1798582117381",
+    "subject": "pardal",
+    "predicate": null,
+    "object": "ave",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 1,
+    "createdAt": 1798582117381,
+    "fireCount": 1,
+    "lastUsed": 1798582117387,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null,
+    "quantities": [
+     {
+      "quantity": 1,
+      "unit": null,
+      "concept": "ave",
+      "tokenIndex": 3
+     }
+    ]
+   },
+   {
+    "id": "p_20_1798582122718",
+    "subject": "fogo",
+    "predicate": null,
+    "object": "evaporação",
+    "relation": "CAUSES",
+    "relationLabel": "causa",
+    "polarity": 1,
+    "confidence": 0.7,
+    "source": "inferred",
+    "cycle": 3,
+    "createdAt": 1798582122718,
+    "fireCount": 0,
+    "lastUsed": 1798582122718,
+    "verified": false,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": [
+     "p_2_1798582117398",
+     "p_3_1798582117403"
+    ],
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_21_1798582122718",
+    "subject": "cão",
+    "predicate": null,
+    "object": "pele",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 0.7,
+    "source": "inferred",
+    "cycle": 0,
+    "createdAt": 1798582122718,
+    "fireCount": 0,
+    "lastUsed": 1798582122718,
+    "verified": false,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": [
+     "p_8_1798582117444",
+     "p_9_1798582117446"
+    ],
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_22_1798582122718",
+    "subject": "x1",
+    "predicate": null,
+    "object": "x3",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 0.7,
+    "source": "inferred",
+    "cycle": 0,
+    "createdAt": 1798582122718,
+    "fireCount": 0,
+    "lastUsed": 1798582122718,
+    "verified": false,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": [
+     "p_10_1798582117448",
+     "p_11_1798582117450"
+    ],
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_23_1798582122718",
+    "subject": "tubarão",
+    "predicate": null,
+    "object": "vertebrado",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": -1,
+    "confidence": 0.6,
+    "source": "inferred",
+    "cycle": 0,
+    "createdAt": 1798582122718,
+    "fireCount": 0,
+    "lastUsed": 1798582122718,
+    "verified": false,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": [
+     "p_13_1798582117453",
+     "p_14_1798582117455"
+    ],
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_24_1798582122720",
+    "subject": "x1",
+    "predicate": null,
+    "object": "x3",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 0.7,
+    "source": "inferred",
+    "cycle": 0,
+    "createdAt": 1798582122720,
+    "fireCount": 0,
+    "lastUsed": 1798582122720,
+    "verified": false,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": [
+     "p_10_1798582117448",
+     "p_11_1798582117450"
+    ],
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_2_1798582117398",
+    "subject": "fogo",
+    "predicate": null,
+    "object": "calor",
+    "relation": "CAUSES",
+    "relationLabel": "causa",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 3,
+    "createdAt": 1798582117398,
+    "fireCount": 1,
+    "lastUsed": 1798582117399,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_3_1798582117403",
+    "subject": "calor",
+    "predicate": null,
+    "object": "evaporação",
+    "relation": "CAUSES",
+    "relationLabel": "causa",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 5,
+    "createdAt": 1798582117403,
+    "fireCount": 1,
+    "lastUsed": 1798582117404,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_4_1798582117414",
+    "subject": "ENTITY_PERSON_pedro",
+    "predicate": null,
+    "object": "professor",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 7,
+    "createdAt": 1798582117414,
+    "fireCount": 1,
+    "lastUsed": 1798582117414,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_5_1798582117418",
+    "subject": "chuva",
+    "predicate": null,
+    "object": "inundações",
+    "relation": "CAUSES",
+    "relationLabel": "causa",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 9,
+    "createdAt": 1798582117418,
+    "fireCount": 1,
+    "lastUsed": 1798582117419,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_6_1798582117429",
+    "subject": "carro",
+    "predicate": "tem",
+    "object": "rodas",
+    "relation": "HAS",
+    "relationLabel": "tem",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 11,
+    "createdAt": 1798582117429,
+    "fireCount": 1,
+    "lastUsed": 1798582117429,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_7_1798582117434",
+    "subject": "sal",
+    "predicate": null,
+    "object": "mineral",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 0.15,
+    "source": "taught",
+    "cycle": 13,
+    "createdAt": 1798582117434,
+    "fireCount": 1,
+    "lastUsed": 1798582117435,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": "p_19_1798582122702",
+    "context": null,
+    "qualifier": null,
+    "quantities": [
+     {
+      "quantity": 1,
+      "unit": null,
+      "concept": "mineral",
+      "tokenIndex": 3
+     }
+    ],
+    "disputed": true
+   },
+   {
+    "id": "p_8_1798582117444",
+    "subject": "cão",
+    "predicate": null,
+    "object": "animal",
+    "relation": "IS",
+    "relationLabel": "é",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117444,
+    "fireCount": 0,
+    "lastUsed": 1798582117444,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   },
+   {
+    "id": "p_9_1798582117446",
+    "subject": "animal",
+    "predicate": null,
+    "object": "pele",
+    "relation": "HAS",
+    "relationLabel": "tem",
+    "polarity": 1,
+    "confidence": 1,
+    "source": "taught",
+    "cycle": 0,
+    "createdAt": 1798582117446,
+    "fireCount": 0,
+    "lastUsed": 1798582117446,
+    "verified": true,
+    "psiSubject": null,
+    "psiObject": null,
+    "derivedFrom": null,
+    "state": "active",
+    "deprecatedAt": null,
+    "supersedes": null,
+    "supersededBy": null,
+    "context": null,
+    "qualifier": null
+   }
+  ]
+ }
+}

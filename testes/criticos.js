@@ -93,12 +93,12 @@ const CASOS = [
       try {
         brain.activationHistory = Array(20).fill({ activations: null });
         const a = 'a' + passos, b = 'b' + passos; brain.hebbianConnect(a, b, .8);
-        for (let i = 0; i < passos; i++) { t += 15000 / passos; brain.memoryManager.applyAdaptiveDecay(); }
+        for (let i = 0; i < passos; i++) { t += 15000 / passos; brain.cycle += 150 / passos; brain.memoryManager.applyAdaptiveDecay(); }
         return brain.synapses.get(a + '→' + b).weight;
       } finally { Date.now = D; }
     }, passos);
     const um = await medir(1), dez = await medir(10);
-    return [Math.abs(um - dez) < 0.02, `15 s: ${um.toFixed(3)} com 1 verificação, ${dez.toFixed(3)} com 10`];
+    return [Math.abs(um - dez) < 0.02 && um < 0.75, `150 ciclos em 15 s: ${um.toFixed(3)} com 1 verificação, ${dez.toFixed(3)} com 10`];
   })],
   ['repeticao_nao_e_evidencia', 'consistencia', () => com(async a => {
     const c = async () => sobre(await a.factos(), 'fogo', 'calor')[0]?.confianca ?? 0;
@@ -114,6 +114,100 @@ const CASOS = [
     const m = await a.lab.noWorker(() => [typeof PropositionStore, typeof CommandParser].map(t => t !== 'undefined'));
     return [avisou && m[0] === m[1], `aviso: ${avisou ? 'sim' : 'não'}; proposições ${m[0] ? 'carregadas' : 'ausentes'}, comandos ${m[1] ? 'carregados' : 'ausentes'}`];
   }, { substituir: { 'aio-patch-quantity.js': 'throw new Error("falha simulada")' } })],
+
+  // ── Acrescentados na fase 1 ──────────────────────────────────────────────
+  ['perguntas_sem_ponto_e_hipoteses', 'integridade', () => com(async a => {
+    for (const f of ['O que causa o fogo', 'Será que o gato é um peixe', 'Quem é o Pedro', 'O fogo causa frio? Diz-me.']) await a.perguntar(f);
+    const criados = (await a.factos()).length;
+    await a.ensinar('Talvez o gato seja lento.'); await a.ensinar('Talvez o rato é um felino.'); await a.ensinar('O felino tem garras.'); await a.inferir();
+    const h = sobre(await a.factos(), 'rato', 'felino')[0];
+    const concluiu = sobre(await a.factos(), 'rato', 'garras').length;
+    await a.perguntar('/confirmar:"O rato é um felino"');
+    const depois = sobre(await a.factos(), 'rato', 'felino').filter(activa).length;
+    return [criados === 0 && h?.situacao === 'pendente' && concluiu === 0 && depois === 1,
+      `${criados} factos de perguntas; hipótese ${h?.situacao}; ${concluiu} conclusões dela; confirmada ${depois}`];
+  })],
+  ['contradicao_preserva_e_suspende', 'consistencia', () => com(async a => {
+    for (const f of ['A chuva causa lama.', 'A lama causa quedas.', 'O sal é um mineral.']) await a.ensinar(f);
+    await a.inferir();
+    const antes = sobre(await a.factos(), 'chuva', 'quedas').filter(activa).length;
+    const r = await a.ensinar('A chuva não causa lama.');
+    await a.reabrir(); await a.inferir();
+    const fs = await a.factos(), par = sobre(fs, 'chuva', 'lama');
+    const suspensa = sobre(fs, 'chuva', 'quedas').every(f => f.situacao === 'pendente');
+    const outro = (await a.perguntar('O que é o sal?')).texto;
+    await a.corrigir('A chuva não causa lama', 'A chuva causa lama');
+    const volta = sobre(await a.factos(), 'chuva', 'quedas').filter(activa).length;
+    const ok = antes === 1 && /contradi/i.test(r.texto) && par.length === 2 && par.every(f => f.situacao === 'contestado' && f.confianca === 1) &&
+      suspensa && /mineral/.test(outro) && volta === 1;
+    return [ok, `${par.length} versões guardadas (${par.map(f => f.situacao)}); dependente suspensa: ${suspensa}; outro tema: "${outro}"; recuperada após esclarecer: ${volta}`];
+  })],
+  ['ensinado_vence_inferido', 'consistencia', () => com(async a => {
+    await a.ensinar('O melro é uma ave.'); await a.ensinar('A ave tem penas.'); await a.inferir();
+    await a.ensinar('O melro não tem penas.'); await a.inferir();
+    const fs = sobre(await a.factos(), 'melro', 'penas');
+    return [fs.filter(activa).length === 1 && fs.find(activa).polaridade === -1, fs.map(f => `${f.polaridade} ${f.origem} ${f.situacao}`).join('; ')];
+  })],
+  ['correccao_so_toca_no_indicado', 'integridade', () => com(async a => {
+    await a.ensinar('O gato é um animal.'); await a.ensinar('O gato tem bigodes.');
+    await a.corrigir('O gato é um réptil', 'O gato é um felino');
+    const r1 = (await a.factos()).filter(activa).length;
+    await a.corrigir('O gato é um animal', 'xpto');
+    const r2 = (await a.factos()).filter(activa).length;
+    return [r1 === 3 && r2 === 3, `factos activos: ${r1} depois de corrigir algo inexistente, ${r2} depois de uma correcção ilegível`];
+  })],
+  ['ausencia_nao_apaga_associacoes', 'persistencia', () => com(async a => {
+    const w = await a.lab.noWorker(() => {
+      const D = Date.now; brain.activationHistory = Array(20).fill({ activations: null }); brain.hebbianConnect('a', 'b', .8);
+      try { const t = D() + 30 * 864e5; Date.now = () => t; brain.memoryManager.applyAdaptiveDecay(); } finally { Date.now = D; }
+      return brain.synapses.get('a→b').weight;
+    });
+    return [w === 0.8, `peso ${w} depois de 30 dias sem uso (era 0.8)`];
+  })],
+  ['quarentena_de_memoria_antiga', 'integridade', () => com(async a => {
+    const antiga = require('./dados/memoria-antiga.json').tabelas;
+    await a.lab.abrirComMemoria(antiga); await a.lab.pagina.waitForTimeout(400);
+    const nomes = fs => fs.map(f => `${f.sujeito} ${f.polaridade < 0 ? 'não ' : ''}${f.relacao} ${f.objecto}`).sort();
+    const mas = fs => fs.filter(f => /^quarentena/.test(f.motivo || ''));
+    const f1 = await a.factos(), q = nomes(mas(f1));
+    const esperado = ['carro HAS asas', 'causa CAUSES inundações', 'cão IS pele', 'fogo CAUSES frio', 'pardal HAS asas',
+      'tubarão não IS vertebrado', 'x1 IS x3', 'x1 IS x3'];
+    const copias = await a.lab.noWorker(async () => (await MemoryBackup.listar()).map(c => [c.total, MemoryBackup.verificar(c)]));
+    await a.reabrir();
+    const f2 = await a.factos(), total = Object.values(antiga).reduce((n, t) => n + t.length, 0);
+    const n2 = await a.lab.noWorker(async () => (await MemoryBackup.listar()).length);
+    const ok = JSON.stringify(q) === JSON.stringify(esperado) && f1.length === antiga.propositions.length && f2.length === f1.length &&
+      JSON.stringify(nomes(mas(f2))) === JSON.stringify(q) && copias.length === 1 && copias[0][0] === total && copias[0][1] === null && n2 === 1;
+    return [ok, `${f1.length} registos, ${q.length} em quarentena, 0 apagados, cópia prévia com ${copias[0]?.[0]} registos (${q.join('; ')})`];
+  })],
+  ['copia_reposta_e_igual', 'persistencia', () => com(async a => {
+    for (const f of ['O fogo causa calor.', 'O sal é um mineral.', 'A lua é um satélite.']) await a.ensinar(f);
+    const ler = () => a.lab.noWorker(async () => JSON.stringify((await MemoryBackup.criar('teste')).tabelas.propositions));
+    const boa = await a.lab.noWorker(() => MemoryBackup.criar('teste')), antes = await ler();
+    await a.corrigir('O sal é um mineral', 'O sal é um metal'); await a.ensinar('A lua é um planeta.');
+    const mudada = await ler();
+    const repor = c => a.lab.noWorker(c => MemoryBackup.repor(c), c);
+    const adulterada = JSON.parse(JSON.stringify(boa)); adulterada.tabelas.propositions[0].object = 'gelo';
+    const recusada = await repor(adulterada), intacta = await ler() === mudada;
+    const r = await repor(boa); await a.reabrir();
+    const igual = await ler() === antes;
+    // O reset apaga a memória activa, mas deixa uma cópia
+    await a.lab.pagina.evaluate(() => worker.postMessage({ command: 'reset' })); await a.lab.pagina.waitForTimeout(1500); await a.reabrir();
+    const vazia = (await a.factos()).length, copias = await a.lab.noWorker(async () => (await MemoryBackup.listar()).at(-1).motivo);
+    return [!recusada.ok && intacta && r.ok && igual && mudada !== antes && vazia === 0 && copias === 'antes do reset',
+      `adulterada recusada: ${!recusada.ok}; memória intacta: ${intacta}; reposta igual: ${igual}; após reset ${vazia} factos e cópia "${copias}"`];
+  })],
+  ['modo_seguro_nao_toca_nos_factos', 'carga', async () => {
+    const substituir = {};
+    return com(async a => {
+      await a.ensinar('O fogo causa calor.'); await a.lab.pagina.waitForTimeout(300);
+      substituir['aio-patch-commands.js'] = 'throw new Error("falha simulada")'; await a.reabrir();
+      await a.perguntar('O fogo causa calor.');
+      const semMemoria = (await a.factos()).length; delete substituir['aio-patch-commands.js']; await a.reabrir();
+      const n = (await a.factos()).filter(activa).length;
+      return [semMemoria === 0 && n === 1, `${semMemoria} factos acessíveis em modo seguro, ${n} depois de recuperar`];
+    }, { substituir });
+  }],
 ];
 
 async function guiaDeEnsino(opcoes) {

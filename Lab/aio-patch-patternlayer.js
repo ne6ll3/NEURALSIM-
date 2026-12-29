@@ -373,7 +373,7 @@ const PatternLayer = (() => {
 
   PropositionStore.teach = function(tokens, enrichedTokens, opts = {}) {
     const result = _origTeach.call(this, tokens, enrichedTokens, opts);
-    if (result && !result.conflict) {
+    if (result && !result.conflict && !result.dryRun) {
       try { PatternLayer.recordCleanUse(result, brain.cycle); }
       catch(e) { /* silencioso — observação nunca deve quebrar o ensino */ }
     }

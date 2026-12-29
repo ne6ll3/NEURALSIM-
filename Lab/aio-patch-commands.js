@@ -88,6 +88,10 @@ const CommandParser = (() => {
     if (incM || corM)
       return { cmd: 'correction', incorrect: incM?.[1] || null, correct: corM?.[1] || null };
 
+    const confM = trimmed.match(/^\/confirmar\s*:\s*"([^"]+)"/i);
+    if (confM) return { cmd: 'confirm', text: confM[1] };
+    if (/^\/pendentes\s*$/i.test(trimmed)) return { cmd: 'pending' };
+
     // /mean com strength= opcional
     const meanM = trimmed.match(/\/mean\s*:\s*"([^"]+)"\s+(\S+)\s+"([^"]+)"(?:\s+strength\s*=\s*([\d.]+))?/i);
     if (meanM) return {
@@ -182,55 +186,28 @@ const CommandParser = (() => {
       return `Registado como correcto: "${parsed.correct}". Se houver versão errada, envia /incorrect:"...".`;
     }
 
-    const incTokens = SemanticTokenizer.extract(parsed.incorrect);
-    const corTokens = SemanticTokenizer.extract(parsed.correct);
+    self._pendingIncorrect = null;
+    self._pendingCorrect   = null;
+    if (self._learningPaused) return 'A aprendizagem está pausada, por isso não corrigi nada. Usa //start learn e repete.';
 
-    // Ingere AMBAS as frases no NegationGraph — ganham peso estrutural real
-    // através do mecanismo de tensão já existente (polaridade + co-ocorrência)
-    negationGraph.ingest(incTokens);
-    negationGraph.ingest(corTokens);
+    const errado = PropositionStore.parse(parsed.incorrect);
+    const certo  = PropositionStore.parse(parsed.correct);
+    if (!certo) return `Não consegui interpretar "${parsed.correct}", por isso não alterei nada. Tenta uma frase curta, como "O sol é uma estrela".`;
 
-    // Localiza a proposição existente mais relevante ao texto errado
-    // (busca real via queryRelevant, não heurística de primeiro/último token)
-    const relevant   = PropositionStore.queryRelevant(incTokens, 3);
-    const oldProp    = relevant.find(p => p.source === 'taught' || p.source === 'inferred');
-
-    // Ensina a proposição correcta com prioridade de correcção
-    const corEnriched = typeof CompositionalWeight !== 'undefined'
-      ? CompositionalWeight.compute(corTokens).tokens
-      : corTokens;
-
-    let taught = PropositionStore.teach(corTokens, corEnriched, {
-      confidence:  1.0,
-      cycle:       brain.cycle,
-      supersedes:  oldProp ? oldProp.id : null,
+    // Só a frase indicada é corrigida. Uma parecida não serve: disputar o facto
+    // errado estragaria conhecimento válido.
+    const oldProp = errado ? PropositionStore.find(errado.claim) : null;
+    const antes   = oldProp ? Math.round(oldProp.confidence * 100) : 0;
+    const taught  = PropositionStore.teach(certo.tokens, certo.enriched, {
+      confidence: 1.0, cycle: brain.cycle, correction: true, rawInput: parsed.correct,
     });
-
-    // Se a nova entrou em conflito directo com a antiga (mesma SPO, polaridade
-    // oposta), o teach() já devolveu {conflict:true}. Nesse caso, disputamos
-    // explicitamente a antiga em vez de bloquear a correcção.
-    if (taught && taught.conflict) {
-      PropositionStore.disputeProp(taught.existingProp, null);
-      // Re-tenta ensinar removendo o bloqueio: a correcção tem prioridade
-      // sobre o conflito automático porque é uma instrução humana explícita
-      const ids = PropositionStore.queryBySubject(taught.subject, 0, true);
-      const stillBlocking = ids.find(p => p.object?.toLowerCase() === taught.object?.toLowerCase()
-        && !p.disputed);
-      if (stillBlocking) PropositionStore.disputeProp(stillBlocking, null);
-
-      taught = PropositionStore.teach(corTokens, corEnriched, {
-        confidence: 1.0, cycle: brain.cycle, supersedes: oldProp ? oldProp.id : null,
-      });
-    }
-
-    // Disputa explicitamente a proposição antiga encontrada por relevância
-    if (oldProp && taught && !taught.conflict) {
-      PropositionStore.disputeProp(oldProp, taught.id);
-    }
+    if (!taught || taught.conflict) return `Não consegui guardar "${parsed.correct}". Nada foi alterado.`;
+    if (oldProp && oldProp.id !== taught.id && oldProp.epistemic !== 'corrigido') PropositionStore.disputeProp(oldProp, taught.id);
+    PropositionStore.runInference(); // reavalia o que dependia da crença antiga
 
     // Impacto real no SelfModel e Metacognition — uma correcção É um evento
     // epistémico, não deve ser invisível ao estado interno do agente
-    Metacognition.update({ frustration: 0.06, confidence: -0.03 });
+    Metacognition.update({ confidence: -0.03 });
     SelfModel.update({
       action:  'corrected_by_user',
       from:    parsed.incorrect,
@@ -238,13 +215,29 @@ const CommandParser = (() => {
     });
     SelfModel.updateCompetency('contradiction_detection', 0.01);
 
-    self._pendingIncorrect = null;
-    self._pendingCorrect   = null;
-
     const disputedNote = oldProp
-      ? ` A crença anterior ("${oldProp.subject} ${oldProp.relationLabel} ${oldProp.object}") fica disputada (conf: ${Math.round(oldProp.confidence*100)}%), não apagada.`
-      : '';
+      ? ` A crença anterior ("${oldProp.subject} ${oldProp.polarity === -1 ? 'não ' : ''}${oldProp.relationLabel} ${oldProp.object}") deixa de ser usada (tinha ${antes}% de confiança), mas fica no histórico.`
+      : ` Não encontrei "${parsed.incorrect}" na memória, por isso só guardei a versão certa.`;
     return `Corrigido: "${parsed.correct}".${disputedNote}`;
+  }
+
+  // ── /confirmar e /pendentes: o que o agente não pode decidir sozinho ───────
+  function handleConfirm(texto) {
+    if (self._learningPaused) return 'A aprendizagem está pausada. Usa //start learn e repete.';
+    const lido = PropositionStore.parse(texto);
+    const prop = lido && PropositionStore.confirmClaim(lido.claim);
+    if (!prop) return `Não encontrei "${texto}" na memória. Para o ensinar, escreve a frase normalmente.`;
+    PropositionStore.runInference();
+    return `Confirmado: "${texto}". Passa a contar como facto ensinado.`;
+  }
+
+  function handlePending() {
+    const lista = PropositionStore.pending();
+    if (lista.length === 0) return 'Não há nada pendente, contestado ou em quarentena.';
+    const linhas = lista.slice(0, 15).map(p =>
+      `"${(PropResponseBuilder.propToSentence(p, 'pt') || '').replace(/\.$/, '')}" (${p.pendingReason || 'contestado'})`);
+    const resto = lista.length > 15 ? ` E mais ${lista.length - 15}.` : '';
+    return `${lista.length} por esclarecer: ${linhas.join('; ')}.${resto} Usa /confirmar:"frase" para aceitar uma.`;
   }
 
   // ── /mean com peso explícito ──────────────────────────────────────────────
@@ -256,7 +249,7 @@ const CommandParser = (() => {
     });
 
     if (prop && prop.conflict) {
-      return `Conexão "${parsed.a}" ${parsed.rel} "${parsed.b}" (força ${parsed.strength}) conflitua com crença existente (conf ${Math.round(prop.existingProp.confidence*100)}%). Antiga marcada como disputada.`;
+      return `Conexão "${parsed.a}" ${parsed.rel} "${parsed.b}" (força ${parsed.strength}) conflitua com crença existente (conf ${Math.round(prop.existingProp.confidence*100)}%). As duas ficam contestadas até esclareceres.`;
     }
     if (prop) {
       return `Conexão estabelecida: "${parsed.a}" ${prop.relationLabel} "${parsed.b}" — força ${Math.round(parsed.strength*100)}%.`;
@@ -292,7 +285,7 @@ const CommandParser = (() => {
     });
 
     if (prop && prop.conflict) {
-      return `"${parsed.a}" ${parsed.relationCode} "${parsed.b}" (força ${parsed.strength}) conflitua com crença existente (conf ${Math.round(prop.existingProp.confidence*100)}%). Antiga marcada como disputada.`;
+      return `"${parsed.a}" ${parsed.relationCode} "${parsed.b}" (força ${parsed.strength}) conflitua com crença existente (conf ${Math.round(prop.existingProp.confidence*100)}%). As duas ficam contestadas até esclareceres.`;
     }
     if (prop && prop.relationLabel) {
       return `Relação tipada estabelecida: "${parsed.a}" ${prop.relationLabel} "${parsed.b}" — força ${Math.round(parsed.strength*100)}%. (${parsed.relationCode}, não simétrica salvo indicação contrária)`;
@@ -361,7 +354,8 @@ const CommandParser = (() => {
     const lines = all.slice(0, 6).map(p => {
       const neg   = p.polarity === -1 ? 'não ' : '';
       const flags = [
-        p.disputed ? 'disputada' : null,
+        ['corrigido','contestado','pendente'].includes(p.epistemic) ? p.epistemic : null,
+        p.quarantined ? 'quarentena' : null,
         p.state === 'deprecated' ? 'deprecated' : null,
         p.source === 'inferred' ? 'inferida' : null,
       ].filter(Boolean).join(', ');
@@ -375,7 +369,7 @@ const CommandParser = (() => {
 
   return { parse, buildFakeTokens, handleStopLearn, handleStartLearn, handlePauseLoop,
            handleResumeLoop, handleCorrection, handleMean, handleOppose, handleForget, handleWhy,
-           handleCatgmn, handleCatgmnInvalid, handleName };
+           handleCatgmn, handleCatgmnInvalid, handleName, handleConfirm, handlePending };
 })();
 
 // ============================================================================
@@ -384,7 +378,7 @@ const CommandParser = (() => {
 (function patchTeachForPause() {
   const _origTeach = PropositionStore.teach;
   PropositionStore.teach = function(tokens, enrichedTokens, opts) {
-    if (self._learningPaused) return null;
+    if (self._learningPaused && !opts?.dryRun) return null;
     return _origTeach.call(this, tokens, enrichedTokens, opts);
   };
 })();
@@ -436,7 +430,7 @@ const CommandParser = (() => {
 // ============================================================================
 const KNOWN_COMMAND_VERBS = new Set([
   'incorrect','correct','mean','oppose','forget','why','catgmn',
-  'reconcile','walk','patterns','antipattern','synaptic','name',
+  'reconcile','walk','confirmar','patterns','antipattern','synaptic','name',
 ]);
 
 function looksLikeBrokenCommand(text) {
@@ -486,6 +480,8 @@ function looksLikeBrokenCommand(text) {
           case 'pauseLoop':  responseText = CommandParser.handlePauseLoop();  break;
           case 'resumeLoop': responseText = CommandParser.handleResumeLoop(); break;
           case 'correction': responseText = CommandParser.handleCorrection(parsed);  break;
+          case 'confirm':    responseText = CommandParser.handleConfirm(parsed.text); break;
+          case 'pending':    responseText = CommandParser.handlePending();           break;
           case 'mean':       responseText = CommandParser.handleMean(parsed);        break;
           case 'oppose':     responseText = CommandParser.handleOppose(parsed);      break;
           case 'name':       responseText = CommandParser.handleName(parsed);        break;
@@ -494,7 +490,7 @@ function looksLikeBrokenCommand(text) {
           case 'catgmn_invalid': responseText = CommandParser.handleCatgmnInvalid(parsed); break;
           case 'why':        responseText = CommandParser.handleWhy(parsed.target);  break;
           default:
-            responseText = 'Comando não reconhecido: "' + parsed.raw + '". Disponíveis: /incorrect, /correct, //stop learn, //start learn, /mean, /oppose, /forget, /why, //pause, //resume.';
+            responseText = 'Comando não reconhecido: "' + parsed.raw + '". Disponíveis: /incorrect, /correct, //stop learn, //start learn, /mean, /oppose, /forget, /why, /confirmar, /pendentes, //pause, //resume.';
         }
 
         self.postMessage({

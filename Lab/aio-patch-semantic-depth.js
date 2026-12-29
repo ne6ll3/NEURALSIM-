@@ -607,7 +607,8 @@ const EmergentBeliefs = {
         });
         const hasContradiction = tensions.length > 0;
 
-        for (const subj of subjects) {
+        // Uma pergunta não é evidência para uma crença
+        if (self._operacao !== 'perguntar') for (const subj of subjects) {
           for (const pred of predicates) {
             EmergentBeliefs.record(
               subj.form, pred.form, phraseWeight, hasContradiction

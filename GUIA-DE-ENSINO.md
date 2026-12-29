@@ -129,7 +129,7 @@ Depois de ensinar qualquer camada, confirma com:
 /why:"fogo"
 ```
 
-Mostra-te exactamente o que o agente sabe sobre o conceito — todas as proposições, a confiança de cada uma, e se alguma está disputada ou marcada para esquecimento.
+Mostra-te exactamente o que o agente sabe sobre o conceito — todas as proposições, a confiança de cada uma, e o estado de cada uma: corrigida, contestada, pendente ou em quarentena.
 
 Se corrigires um erro:
 
@@ -138,13 +138,26 @@ Se corrigires um erro:
 /correct:"frase certa"
 ```
 
-Isto não apaga a crença antiga — disputa-a estruturalmente, mantendo o histórico para auditoria.
+A crença antiga deixa de ser usada, mas fica no histórico. As conclusões que dependiam dela ficam suspensas. Só é corrigida a frase exacta que indicares.
 
-Se quiseres testar sem ensinar nada (importante quando estás só a explorar, não a corrigir o conhecimento permanente):
+Se ensinares o contrário do que já ensinaste, o agente guarda as duas versões, não usa nenhuma e pergunta-te qual é a correcta.
+
+O que o agente não pode decidir sozinho fica à tua espera:
+
+```
+/pendentes
+/confirmar:"O rato é um mamífero"
+```
+
+Uma frase com "talvez", "acho que" ou "suponho que" fica como hipótese. Não conta como facto até a confirmares.
+
+Os botões CÓPIA e REPOR guardam a memória num ficheiro e voltam a carregá-la. `/copias` mostra as cópias automáticas deste dispositivo.
+
+As perguntas nunca ensinam nada. Se quiseres escrever frases sem as ensinar:
 
 ```
 //stop learn
-... as tuas perguntas de teste ...
+... as tuas frases de teste ...
 //start learn
 ```
 

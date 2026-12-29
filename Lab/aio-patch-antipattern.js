@@ -176,7 +176,7 @@ const AntiPatternRegistry = (() => {
       if (syn && !syn.pruned) {
         originalWeights[key] = syn.weight;
         syn.weight *= SYNAPTIC_DAMPEN_FACTOR;
-        brainRef.dirtySynapses.add(syn);
+        brainRef.dirtySynapses.add(syn); Persistence.saveSynapse(syn);
         dampened++;
         console.log('[AntiPattern] Sinapse amortecida:', key,
           '(' + originalWeights[key].toFixed(3) + ' → ' + syn.weight.toFixed(3) + ')');
@@ -227,7 +227,7 @@ const AntiPatternRegistry = (() => {
 
     for (const [synKey, originalWeight] of Object.entries(record.originalWeights)) {
       const syn = brainRef.synapses.get(synKey);
-      if (syn) { syn.weight = originalWeight; brainRef.dirtySynapses.add(syn); }
+      if (syn) { syn.weight = originalWeight; brainRef.dirtySynapses.add(syn); Persistence.saveSynapse(syn); }
     }
     _dampenedPairs.delete(key);
     (async () => {

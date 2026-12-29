@@ -80,13 +80,21 @@ html, body {
 .hm { font-family: var(--mono); font-size: 11px; color: var(--text3); }
 .hm span { color: var(--text); font-weight: 500; }
 
-#btn-reset {
+#btn-reset, .btn-mem {
   padding: 4px 12px; border-radius: var(--r);
   border: 1px solid var(--border2); background: transparent;
   color: var(--text2); font-family: var(--mono); font-size: 11px;
   cursor: pointer; transition: all 0.15s;
 }
+.btn-mem:hover { border-color: var(--green); color: var(--green); }
 #btn-reset:hover { border-color: var(--red); color: var(--red); }
+
+/* No telemóvel os indicadores empurravam os botões para fora do ecrã */
+@media (max-width: 760px) {
+  #header { width: 100vw; gap: 8px; padding: 0 10px; }
+  #header .status-pill:not(:has(.status-dot)), #header-metrics { display: none; }
+  #header .status-pill { margin-right: auto; }
+}
 
 /* ── Left — Chat ──────────────────────────────────────────────────────────── */
 #col-chat {
@@ -432,6 +440,9 @@ html, body {
         <span>conf</span>&nbsp;<span id="hdr-conf" style="color:var(--green)">0.00</span>
       </div>
     </div>
+    <button class="btn-mem" onclick="worker && worker.postMessage({ command: 'backupMemory' })">CÓPIA</button>
+    <button class="btn-mem" onclick="document.getElementById('ficheiro-copia').click()">REPOR</button>
+    <input type="file" id="ficheiro-copia" accept="application/json,.json" hidden onchange="reporCopia(this)">
     <button id="btn-reset" onclick="resetAgent()">RESET</button>
   </header>
 

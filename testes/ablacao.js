@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const { correrDev, resumir, emParalelo } = require('./executar'), { guiaDeEnsino } = require('./criticos');
 const { criarAgente } = require('./lib/adaptador');
-const PATCHES = ['context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern'].map(n => `aio-patch-${n}.js`);
+const PATCHES = ['context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => `aio-patch-${n}.js`);
 
 // Comandos que o conjunto de perguntas não exercita
 const COMANDOS = ['/mean:"gato" is "felino" strength=0.9', '/why:"fogo"', '/walk:"calor"', '/reconcile:"fogo"', '/patterns:review', '/synaptic:review', '/antipattern:stats', '/oppose:"fogo" "gelo"'];

@@ -25,7 +25,8 @@ async function criarAgente(opcoes) {
     factos: () => lab.noWorker(() => typeof PropositionStore === 'undefined' ? [] :
       PropositionStore.all(0).map(p => ({
         id: p.id, sujeito: p.subject, relacao: p.relation, objecto: p.object, polaridade: p.polarity,
-        confianca: p.confidence, origem: p.source, estado: p.state, contestado: !!p.disputed,
+        confianca: p.confidence, origem: p.source, estado: p.state, contestado: !!p.disputed || p.epistemic === 'pendente',
+        situacao: p.epistemic, motivo: p.pendingReason || null, historico: (p.history || []).length,
         qualificador: p.qualifier || null, contexto: p.context || null, derivadoDe: p.derivedFrom || null,
       }))),
     ensinarEstruturado: f => lab.noWorker(f => PropositionStore.teachStructured(

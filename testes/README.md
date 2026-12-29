@@ -22,7 +22,8 @@ Uma nova referência só deve entrar num pull request que mostre o antes e o dep
 | `dados/desenvolvimento.json` | 20 factos e 25 perguntas | pode ser visto e usado para corrigir |
 | `dados/guia.json` | 20 exemplos do guia de ensino | mede o que o guia promete |
 | `dados/reservado.json` | 50 perguntas, 10 por categoria | **não usar para afinar**; só mostra totais |
-| `criticos.js` | 15 casos | integridade, raciocínio, consistência, persistência, carregamento |
+| `criticos.js` | 23 casos | integridade, raciocínio, consistência, persistência, carregamento |
+| `dados/memoria-antiga.json` | memória gravada pelo Lab anterior à fase 1 | testa a quarentena |
 | `desempenho.js` | tempos e memória | informativo, não bloqueia |
 
 ## Como se pontua

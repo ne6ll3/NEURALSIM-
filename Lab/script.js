@@ -16,36 +16,26 @@ const MAX_AUDIT  = 100;
 const MAX_ACTIV  = 150;
 
 // ── Worker bootstrap ──────────────────────────────────────────────────────────
+const PATCHES = ['context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity',
+  'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => 'aio-patch-' + n);
+let modoSeguro = false;
+
 function initWorker() {
   try {
     // 1. Descobre a URL base da página/script atual (ex: https://seu-site.com/minha-pasta/)
     const baseUrl = window.location.href.substring(0, window.location.href.lastIndexOf('/') + 1);
 
-    // 2. Injeta a baseUrl dentro do código do Blob
+    // 2. Carrega ficheiro a ficheiro, para saber qual falhou. Se um patch falha,
+    // os anteriores já alteraram o núcleo: recomeça-se com um worker limpo só com
+    // o núcleo, em vez de deixar um agente a meio.
+    const ficheiros = ['aio-worker-v4', ...(modoSeguro ? [] : PATCHES)].map(n => baseUrl + n + '.js');
     const blob = new Blob([`
+      let actual;
       try {
-        // Concatena a baseUrl para garantir o caminho absoluto correto
-        importScripts(
-        '${baseUrl}aio-worker-v4.js',
-        '${baseUrl}aio-patch-context.js',
-        '${baseUrl}aio-patch-semanticwalker.js',
-        '${baseUrl}aio-patch-semantic-depth.js',
-        '${baseUrl}aio-patch-orchestration.js',
-        '${baseUrl}aio-patch-propositions.js',
-        '${baseUrl}aio-patch-entityframe.js',
-        '${baseUrl}aio-patch-quantity.js',
-        '${baseUrl}aio-patch-commands.js',
-        '${baseUrl}aio-patch-patternlayer.js',
-        '${baseUrl}aio-patch-import.js',
-        '${baseUrl}aio-patch-reconciliation.js',
-          '${baseUrl}aio-patch-antipattern.js'
-        );
+        for (actual of ${JSON.stringify(ficheiros)}) importScripts(actual);
       } catch(e) {
-        // Fallback: tenta só o v4 se os patches não existirem
-        try { 
-          importScripts('${baseUrl}aio-worker-v4.js'); 
-        } catch(e2) {}
-        self.postMessage({ type: '__patch_missing__', error: e.message });
+        self.onmessage = null;
+        self.postMessage({ type: '__load_failed__', file: actual.split('/').pop(), error: e.message });
       }
     `], { type: 'application/javascript' });
 
@@ -78,9 +68,26 @@ function onWorkerMessage(e) {
       setStatus('', 'erro');
       break;
 
-    case '__patch_missing__':
-      log('warn', 'WRK', 'Patches não encontrados: ' + msg.error);
-      log('warn', 'WRK', 'A correr apenas com aio-worker-v4.js');
+    case '__load_failed__':
+      worker.terminate();
+      log('error', 'WRK', 'Falhou ' + msg.file + ': ' + msg.error);
+      if (modoSeguro) { setStatus('', 'erro'); addSystemMsg('O agente não arrancou: falhou ' + msg.file + '.'); break; }
+      modoSeguro = true;
+      addSystemMsg('Modo seguro: falhou ' + msg.file + '. A memória de factos está desligada e intacta. Recarrega a página para tentar de novo.');
+      initWorker();
+      break;
+
+    case 'memoryMigrated':
+      addSystemMsg(`Memória verificada: ${msg.total} registos antigos, ${msg.quarantined} em quarentena. Nada foi apagado. Escreve /pendentes para os ver.`);
+      break;
+
+    case 'memoryBackup':
+      descarregarCopia(msg.copia);
+      break;
+
+    case 'memoryRestored':
+      if (msg.ok) location.reload();
+      else { addSystemMsg('A cópia não foi reposta: ' + msg.motivo + ' A memória actual não mudou.'); log('error', 'MEM', msg.motivo); }
       break;
 
     case 'initialized':
@@ -768,8 +775,26 @@ function escHtml(str) {
     .replace(/"/g,'&quot;');
 }
 
+function descarregarCopia(copia) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: 'application/json' }));
+  a.download = 'neuralsim-memoria-' + new Date(copia.criadaEm).toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  addSystemMsg('Cópia da memória criada: ' + copia.total + ' registos.');
+}
+
+async function reporCopia(input) {
+  const ficheiro = input.files[0];
+  input.value = '';
+  if (!ficheiro || !worker) return;
+  if (!confirm('Repor esta cópia? A memória actual é substituída, mas fica guardada uma cópia dela.')) return;
+  try { worker.postMessage({ command: 'restoreMemory', payload: JSON.parse(await ficheiro.text()) }); }
+  catch(e) { addSystemMsg('Este ficheiro não é uma cópia do NeuralSim.'); }
+}
+
 function resetAgent() {
-  if (!confirm('Reset completo? Apaga toda a memória persistida.')) return;
+  if (!confirm('Reset completo? A memória fica vazia. Fica guardada uma cópia neste dispositivo, que podes repor com /copias.')) return;
   if (worker) worker.postMessage({ command: 'reset' });
 }
 

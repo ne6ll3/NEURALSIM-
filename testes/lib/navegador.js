@@ -35,9 +35,25 @@ async function abrirLab({ substituir = {} } = {}) {
   return {
     get msArranque() { return msArranque; },
     get pagina() { return pagina; },
-    noWorker: (fn, arg) => pagina.workers()[0].evaluate(fn, arg),
+    noWorker: (fn, arg) => pagina.workers().at(-1).evaluate(fn, arg),
     // Fecha a página e volta a abrir: a IndexedDB mantém-se, a memória do worker não.
     async reabrir() { await pagina.waitForTimeout(700); await pagina.close(); await abrir(); },
+    // Fecha a página, põe estas tabelas na IndexedDB do Lab e volta a abrir
+    async abrirComMemoria(tabelas) {
+      await pagina.close();
+      const p = await contexto.newPage();
+      await p.route('**/vazia.html', r => r.fulfill({ contentType: 'text/html', body: '' }));
+      await p.goto(url.replace('neuralsim-lab.html', 'vazia.html'));
+      await p.evaluate(tabelas => new Promise((ok, ko) => {
+        const r = indexedDB.open('AIO_Brain_v4');
+        r.onsuccess = () => {
+          const tx = r.result.transaction(Object.keys(tabelas), 'readwrite');
+          for (const [t, linhas] of Object.entries(tabelas)) { tx.objectStore(t).clear(); linhas.forEach(l => tx.objectStore(t).put(l)); }
+          tx.oncomplete = () => { r.result.close(); ok(); }; tx.onerror = () => ko(tx.error);
+        };
+      }), tabelas);
+      await p.close(); await abrir();
+    },
     async fechar() { await navegador.close(); await new Promise(ok => servidor.close(ok)); },
   };
 }

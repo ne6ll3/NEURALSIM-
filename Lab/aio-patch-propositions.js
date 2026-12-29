@@ -163,6 +163,7 @@ function resolveBuiltinOperator(verbForm) {
 // "Produzir é emitir ou gerar" — três VERBOS ligados por cópula e "ou".
 // Distingue-se de frases normais por TODOS os tokens significativos serem
 // verbos (nenhum substantivo real a funcionar como sujeito/objecto concreto).
+const ARTIGOS = new Set(['o','a','os','as','um','uma','uns','umas']);
 function detectSynonymDeclaration(tokens) {
   // FIX: hasCopula verifica TODOS os tokens (sem filtro de comprimento) —
   // "é" tem comprimento 1 e seria erradamente excluído pelo filtro
@@ -181,7 +182,11 @@ function detectSynonymDeclaration(tokens) {
            !verbTokens.includes(t);
   });
 
-  if (verbTokens.length >= 2 && hasCopula && !hasRealNoun) {
+  // Só infinitivos sem artigo. Os substantivos desconhecidos são muitas vezes
+  // classificados como verbos, e "O gato é um animal" registava gato ~ animal.
+  const infinitivos = verbTokens.every(t => /(ar|er|ir|or)$/.test(t.form));
+  const temArtigo   = tokens.some(t => ARTIGOS.has(t.form));
+  if (verbTokens.length >= 2 && hasCopula && !hasRealNoun && infinitivos && !temArtigo) {
     return { newVerb: verbTokens[0].form, refVerbs: verbTokens.slice(1).map(t => t.form) };
   }
   return null;
@@ -320,6 +325,24 @@ function detectRelationType(tokens) {
 }
 
 // ============================================================================
+// OPERAÇÃO PEDIDA — decide, antes de tocar na memória, o que a mensagem faz.
+//   perguntar → só lê;  supor → fica pendente, nunca serve de premissa;
+//   ensinar   → guarda; comando → tratado pelo CommandParser (corrigir, etc.)
+// Na dúvida entre perguntar e ensinar, não guarda: uma pergunta guardada como
+// facto é pior do que uma frase que tem de ser repetida.
+// ============================================================================
+const PERGUNTA_INICIAL = /^(e |mas |então )?(o que|o quê|qual|quais|quem|quant[oa]s?|onde|aonde|porquê|por que|para que|de que|do que|a que|em que|será que|what|who|where|which|why|how)(?=[\s,]|$)/i;
+const HIPOTESE = /(^|[\s,])(talvez|se calhar|possivelmente|provavelmente|suponho que|supõe que|suponhamos que|imagina que|acho que|pode ser que|hipótese:|maybe|perhaps)(?=[\s,]|$)[\s,]*/i;
+
+function classificarOperacao(texto) {
+  const t = String(texto || '').trim();
+  if (t.startsWith('/')) return { operacao: 'comando', texto: t };
+  if (t.includes('?') || PERGUNTA_INICIAL.test(t)) return { operacao: 'perguntar', texto: t };
+  if (HIPOTESE.test(t)) return { operacao: 'supor', texto: t.replace(HIPOTESE, '$1').trim() };
+  return { operacao: 'ensinar', texto: t };
+}
+
+// ============================================================================
 // PROPOSITION STORE
 // Guarda proposições completas com tipo de relação e proveniência.
 // Persiste no IndexedDB via tabela 'propositions'.
@@ -334,8 +357,6 @@ const PropositionStore = (() => {
   const _bySubject   = new Map(); // subjectForm → Set<id>
   const _byPredicate = new Map(); // predicateForm → Set<id>
   const _byRelation  = new Map(); // relationType → Set<id>
-  // Conflitos activos: key "subject::relation::object" → { existingProp, attempts, lastCycle }
-  const _conflicts   = new Map();
   // Última proposição ensinada com sucesso — usada pelo operador "também"
   // para propagar estrutura elíptica ("A respiração também." → copia o
   // predicado+objecto da última proposição para o novo sujeito)
@@ -377,7 +398,42 @@ const PropositionStore = (() => {
       // Modificador de sintagma nominal composto ("aplicação DE calor")
       // — preservado quando detectado, mesmo não fazendo parte do SPO principal
       qualifier:      opts.qualifier || null,
+      // Estado epistémico, persistido com a proposição:
+      //   ensinado | inferido | corrigido | contestado | pendente
+      // Só 'ensinado' e 'inferido' servem para responder e para inferir.
+      epistemic:      opts.epistemic || (opts.source === 'inferred' ? 'inferido' : 'ensinado'),
+      pendingReason:  opts.pendingReason || null,
+      conflictsWith:  null, // id da afirmação oposta, enquanto não for esclarecida
+      quarantined:    false,
+      history:        [],   // mudanças de estado: { ts, de, para, motivo, confianca }
     };
+  }
+
+  function _usable(p) {
+    return !!p && p.state === 'active' && !p.quarantined &&
+           (p.epistemic === 'ensinado' || p.epistemic === 'inferido');
+  }
+
+  // Única via de mudança de estado: regista a origem da mudança e persiste.
+  function _setState(p, para, motivo) {
+    p.history = p.history || [];
+    p.history.push({ ts: Date.now(), de: p.epistemic, para, motivo, confianca: p.confidence });
+    p.epistemic     = para;
+    p.disputed      = para === 'contestado' || para === 'corrigido';
+    p.pendingReason = para === 'pendente' ? motivo : null;
+    if (para !== 'contestado') p.conflictsWith = null;
+    _persistProp(p);
+  }
+
+  // Uma conclusão não fica confirmada sem as suas premissas.
+  function _suspendDependents(id, motivo) {
+    let n = 0;
+    for (const p of _props.values()) {
+      if (p.epistemic !== 'inferido' || !p.derivedFrom?.includes(id)) continue;
+      _setState(p, 'pendente', motivo);
+      n += 1 + _suspendDependents(p.id, motivo);
+    }
+    return n;
   }
 
   function _index(prop) {
@@ -397,76 +453,109 @@ const PropositionStore = (() => {
     }
   }
 
-  // Verifica se uma proposição conflicta com as existentes
-  // Conflicto real: mesmo sujeito + mesmo objecto + mesma relação + POLARIDADE OPOSTA
-  // Isso é uma contradição genuína: "X é Y" e "X não é Y" não podem coexistir
-  // Levenshtein normalizado — MESMA implementação e calibração já testada
-  // e em produção no PatternLayer (aio-patch-patternlayer.js). Reutilizada
-  // aqui deliberadamente, não reinventada — o limiar 0.85/0.85 já foi
-  // validado a não confundir "molécula:hidrogénio" com "molécula:oxigénio".
-  function _hcLevenshtein(a, b) {
-    const m = a.length, n = b.length;
-    if (m === 0) return n;
-    if (n === 0) return m;
-    const dp = Array.from({length: m+1}, () => new Array(n+1).fill(0));
-    for (let i=0;i<=m;i++) dp[i][0]=i;
-    for (let j=0;j<=n;j++) dp[0][j]=j;
-    for (let i=1;i<=m;i++) for (let j=1;j<=n;j++) {
-      const cost = a[i-1]===b[j-1] ? 0 : 1;
-      dp[i][j] = Math.min(dp[i-1][j]+1, dp[i][j-1]+1, dp[i-1][j-1]+cost);
-    }
-    return dp[m][n];
+  // Compara duas formas: iguais, ou só com plural/género diferente. O género só
+  // é ignorado entre adjectivos ("fina"/"fino"); a semelhança de letras não
+  // serve, porque aproxima "legal" de "ilegal".
+  function _sameForm(a, b, adjectivos = false) {
+    a = (a || '').toLowerCase(); b = (b || '').toLowerCase();
+    if (a === b) return true;
+    const plural = x => x.replace(/s$/, '');
+    if (plural(a) === plural(b)) return true;
+    const raiz = x => x.replace(/[oa]s?$/, '');
+    return adjectivos && a.length > 3 && raiz(a) === raiz(b);
   }
-  function _hcSimilarity(a, b) {
-    const maxLen = Math.max(a.length, b.length);
-    if (maxLen === 0) return 1;
-    return 1 - (_hcLevenshtein(a, b) / maxLen);
+
+  // Proposições que falam da mesma afirmação, com qualquer polaridade ou estado.
+  // Contextos diferentes não se contradizem: "em casa" não é uma regra geral.
+  function _sameClaim(c) {
+    const familia = r => r === 'CATEGORY' ? 'IS' : r;
+    const ids = _bySubject.get(c.subject.toLowerCase()) || new Set();
+    return Array.from(ids).map(id => _props.get(id)).filter(p => p && p.state !== 'archived' &&
+      familia(p.relation) === familia(c.relation.code) &&
+      (p.relation === c.relation.code || p.polarity !== c.polarity) &&
+      (p.context || '').toLowerCase() === (c.context || '').toLowerCase() &&
+      (p.qualifier || '').toLowerCase() === (c.qualifier || '').toLowerCase() &&
+      _sameForm(p.object, c.object, p.psiObject?.morphClass === 'ADJETIVO' && c.psiObject?.morphClass === 'ADJETIVO'));
   }
-  const HC_DUPLICATE_THRESHOLD           = 0.85; // geral — protege contra
-                                                   // falso-positivo tipo
-                                                   // "molécula:hidrogénio/oxigénio"
-  const HC_ADJECTIVE_DUPLICATE_THRESHOLD = 0.70;  // FIX: limiar mais permissivo,
-                                                   // aplicado APENAS quando ambos
-                                                   // os objectos comparados são
-                                                   // ADJETIVO — variação de género/
-                                                   // número ("fina"/"fino"/"finas")
-                                                   // é quase sempre o MESMO facto,
-                                                   // nunca aplicado a SUBSTANTIVO,
-                                                   // onde a distinção de conceitos
-                                                   // deve permanecer estrita.
 
-  function _hasConflict(subject, object, relation, polarity = 1, objectMorphClass = null) {
-    const ids = _bySubject.get(subject.toLowerCase()) || new Set();
-    for (const id of ids) {
-      const p = _props.get(id);
-      if (!p) continue;
+  function _add(c, opts) {
+    const prop = makeProp(c.subject, c.predicate || null, c.object, c.relation, { ...opts,
+      polarity: c.polarity, psiSubject: c.psiSubject, psiObject: c.psiObject,
+      context: c.context, qualifier: c.qualifier });
+    _props.set(prop.id, prop);
+    _index(prop);
+    _persistProp(prop);
+    return prop;
+  }
 
-      // FIX: comparação por similaridade, não igualdade exacta. Objecto
-      // e sujeito comparados SEPARADAMENTE (nunca a string concatenada —
-      // ver nota no PatternLayer sobre falso-positivo com sujeito partilhado).
-      const objSim = _hcSimilarity((p.object||'').toLowerCase(), (object||'').toLowerCase());
+  // Guarda uma afirmação feita por uma pessoa. Ponto único de escrita para
+  // teach() e teachStructured().
+  // opts.correction: instrução explícita, vence o que lhe é oposto.
+  // opts.hypothesis: fica pendente e não afecta mais nada.
+  function _commit(c, opts = {}) {
+    const claims = _sameClaim(c);
+    const same   = claims.find(p => p.polarity === c.polarity);
+    const opposed = claims.filter(p => p.polarity !== c.polarity);
+    const base   = { confidence: opts.confidence || 1.0, source: 'taught', cycle: opts.cycle || 0 };
 
-      // Limiar dinâmico: só usa o mais permissivo se AMBOS os lados
-      // (o existente E o novo) forem classificados como ADJETIVO — nunca
-      // relaxa a comparação para substantivos ou quando a classe não é
-      // conhecida de um dos lados.
-      const existingIsAdj = p.psiObject?.morphClass === 'ADJETIVO';
-      const newIsAdj       = objectMorphClass === 'ADJETIVO';
-      const threshold = (existingIsAdj && newIsAdj)
-        ? HC_ADJECTIVE_DUPLICATE_THRESHOLD
-        : HC_DUPLICATE_THRESHOLD;
-
-      const isNearDuplicate = objSim > threshold && p.relation === relation.code;
-
-      if (isNearDuplicate) {
-        if (p.polarity !== polarity) return { type: 'contradiction', existingProp: p };
-        return 'duplicate';
-      }
-      if (objSim > threshold && relation.code === 'OPPOSES') {
-        return { type: 'opposes', existingProp: p };
-      }
+    if (opts.hypothesis) {
+      return same || _add(c, { ...base, source: 'hypothesis', confidence: 0.3, verified: false,
+        epistemic: 'pendente', pendingReason: 'hipótese por confirmar' });
     }
-    return false;
+
+    const confirm = (p, motivo) => {
+      p.source = 'taught'; p.verified = true; p.quarantined = false; p.derivedFrom = null;
+      p.state = 'active'; p.deprecatedAt = null; p.supersededBy = null;
+      p.confidence = base.confidence;
+      _setState(p, 'ensinado', motivo);
+      return p;
+    };
+
+    if (opts.correction) {
+      const prop = same ? (_usable(same) && same.epistemic === 'ensinado' ? same : confirm(same, 'correcção explícita'))
+                        : _add(c, base);
+      opposed.filter(p => p.epistemic !== 'corrigido').forEach(p => api.disputeProp(p, prop.id));
+      return prop;
+    }
+
+    if (same?.epistemic === 'corrigido')
+      return { conflict: true, corrected: true, existingProp: same, subject: c.subject, object: c.object, relation: c.relation.code };
+
+    const rivals = opposed.filter(p => p.source === 'taught' && !p.quarantined && p.state === 'active' &&
+      (p.epistemic === 'ensinado' || p.epistemic === 'contestado'));
+
+    if (rivals.length > 0) {
+      const rival = rivals[0];
+      const mine  = same || _add(c, base);
+      const nova  = rival.epistemic !== 'contestado' || mine.epistemic !== 'contestado';
+      if (nova) {
+        // As duas afirmações ficam guardadas, com a sua origem e confiança.
+        // O que é suspenso é só o que depende delas.
+        for (const [p, q] of [[rival, mine], [mine, rival]]) {
+          _setState(p, 'contestado', 'afirmação oposta por esclarecer');
+          p.conflictsWith = q.id;
+          _persistProp(p);
+          _suspendDependents(p.id, 'premissa contestada');
+        }
+      }
+      return { conflict: true, isNew: nova, existingProp: rival, counterProp: mine,
+        attemptedPolarity: c.polarity, subject: c.subject, object: c.object, relation: c.relation.code };
+    }
+
+    // Um facto ensinado vale mais do que uma conclusão do próprio agente
+    opposed.filter(p => p.epistemic === 'inferido').forEach(p => {
+      _setState(p, 'pendente', 'contrariada por um facto ensinado');
+      _suspendDependents(p.id, 'premissa suspensa');
+    });
+
+    if (!same) return _add(c, base);
+    if (!_usable(same) || same.source !== 'taught') return confirm(same, 'ensinado por uma pessoa');
+
+    // Repetir a mesma frase não é evidência nova: conta o uso, não a confiança
+    same.fireCount++;
+    same.lastUsed = Date.now();
+    _persistProp(same);
+    return same;
   }
 
   // Extrai sujeito, predicado, objecto E POLARIDADE de uma sequência de tokens
@@ -480,8 +569,37 @@ const PropositionStore = (() => {
     return t.raw && /^[A-ZÁÉÍÓÚÀÂÊÔ]$/.test(t.raw);
   }
 
+  const PREPOSICOES = new Set(['de','do','da','dos','das','a','ao','à','aos','às']);
+  const NAO_CONCEITO = new Set([...ARTIGOS, ...PREPOSICOES, ...CONTEXT_MARKERS,
+    'não','nem','nunca','jamais','sem','no','not','e','ou','mas','que','quê','qual','quais','quem','quanto','quantos','quantas',
+    'onde','como','porquê','porque','também','isso','isto','todos','todas','nenhum','nenhuma']);
+  function _isConcept(form) {
+    if (!form) return false;
+    const f = form.toLowerCase();
+    const verboConjugado = resolveBuiltinOperator(f) && !/(ar|er|ir|or|ção)$/.test(f);
+    return !NAO_CONCEITO.has(f) && !verboConjugado;
+  }
+
+  // Frase mínima: [artigo] X [não] VERBO [preposição] [artigo] Y, sem mais nada.
+  // A posição chega, e não depende da classe gramatical, que falha muito.
+  function _extractSimple(tokens) {
+    const w = tokens.filter((t, i) => !ARTIGOS.has(t.form) || (i > 0 && t.form === 'a' && resolveBuiltinOperator(tokens[i-1].form) === 'PART_OF'));
+    let i = 0;
+    const s = w[i++];
+    const neg = ['não','nunca'].includes(w[i]?.form) ? !!w[i++] : false;
+    const v = w[i++];
+    if (!v || !(SynonymRegistry.resolveOperator(v.form) || resolveBuiltinOperator(v.form))) return null;
+    if (w.length > i + 1 && PREPOSICOES.has(w[i].form)) i++;
+    const o = w[i++];
+    if (!o || i !== w.length || !_isConcept(s.form) || !_isConcept(o.form)) return null;
+    return { subject: s.form, predicate: v.form, object: o.form,
+      psiSubject: s.psi || null, psiObject: o.psi || null, polarity: neg ? -1 : 1 };
+  }
+
   function _extractSPO(tokens, enrichedTokens) {
     const toks = enrichedTokens || tokens;
+    const simples = _extractSimple(toks);
+    if (simples) return simples;
     const meaningful = toks.filter(t =>
       !t.roles?.isStop && (t.form?.length > 1 || _isLikelySymbol(t))
     );
@@ -636,15 +754,17 @@ const PropositionStore = (() => {
     const rawInput = opts.rawInput || '';
 
     // ── PRIORIDADE 1: declaração de sinonímia ("produzir é emitir ou gerar") ──
-    const synDecl = detectSynonymDeclaration(enrichedTokens || tokens);
+    // Interpretar e corrigir tratam uma só afirmação: sem atalhos de escrita
+    const single  = opts.dryRun || opts.correction || opts.hypothesis;
+    const synDecl = single ? null : detectSynonymDeclaration(enrichedTokens || tokens);
+    let resolvedOp = null;
     if (synDecl) {
-      let resolvedOp = null;
       for (const refVerb of synDecl.refVerbs) {
         resolvedOp = SynonymRegistry.resolveOperator(refVerb) || resolveBuiltinOperator(refVerb);
         if (resolvedOp) break;
       }
-      if (!resolvedOp) resolvedOp = 'CAUSES'; // fallback sensato — maioria dos casos é causal
-
+    }
+    if (resolvedOp) {
       SynonymRegistry.register([synDecl.newVerb, ...synDecl.refVerbs], resolvedOp, opts.confidence || 1.0);
       console.log('[SynonymRegistry] Registado:', synDecl.newVerb, '~', synDecl.refVerbs.join(', '), '→', resolvedOp);
 
@@ -652,7 +772,7 @@ const PropositionStore = (() => {
     }
 
     // ── PRIORIDADE 2: "mas" — quebra de simetria entre dois sujeitos ───────────
-    const masDecl = _detectMasPattern(rawInput);
+    const masDecl = single ? null : _detectMasPattern(rawInput);
     if (masDecl) {
       const tokB = [
         { form: masDecl.subjectB.toLowerCase(), roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.85,
@@ -681,7 +801,7 @@ const PropositionStore = (() => {
     }
 
     // ── PRIORIDADE 3: "também" elíptico — propaga a última estrutura ───────────
-    const tambemDecl = _detectTambemEllipsis(rawInput);
+    const tambemDecl = single ? null : _detectTambemEllipsis(rawInput);
     if (tambemDecl && _lastTaughtProp && _lastTaughtProp.object) {
       const last = _lastTaughtProp;
       const tokNew = [
@@ -717,6 +837,12 @@ const PropositionStore = (() => {
     // ── Pipeline normal de extracção SPO ────────────────────────────────────────
     const spo      = _extractSPO(spoTokens, spoEnrichedTokens);
     if (!spo.subject) return null;
+    // Uma extracção com "não", "que" ou um verbo no lugar de um conceito falhou.
+    // Guardar isso corrompe a memória; é preferível não guardar.
+    if (!_isConcept(spo.subject) || (spo.object && !_isConcept(spo.object))) {
+      console.warn('[PropStore] Extracção inválida, não guardada:', spo.subject, '/', spo.object);
+      return null;
+    }
 
     // FIX: bloqueia auto-referência também no caminho de linguagem natural —
     // "Cor é um tipo de cor" nunca deveria ser persistida. Mesma protecção
@@ -752,115 +878,35 @@ const PropositionStore = (() => {
       return null;
     }
 
-    // Verifica conflicto — agora considera polaridade
-    const conflict = _hasConflict(spo.subject, spo.object, relation, spo.polarity, spo.psiObject?.morphClass);
-    if (conflict === 'duplicate') {
-      const ids = _bySubject.get(spo.subject.toLowerCase()) || new Set();
-      for (const id of ids) {
-        const p = _props.get(id);
-        if (p && p.relation === relation.code && p.polarity === spo.polarity &&
-            p.object?.toLowerCase() === spo.object?.toLowerCase()) {
-          p.fireCount++;
-          p.confidence = Math.min(1, p.confidence + 0.05);
-          p.lastUsed   = Date.now();
-          _persistProp(p);
-          _lastTaughtProp = p; // actualiza para o operador "também"
-          return p;
-        }
-      }
+    const claim = { ...spo, relation, context: contextPhrase || null, qualifier: compound?.modifier || null };
+    if (opts.dryRun) return { dryRun: true, claim };
+
+    const result = _commit(claim, opts);
+    if (result.conflict) {
+      console.warn('[PropStore] CONFLITO:', spo.subject, relation.code, spo.object);
+      return result;
     }
-    // FIX: conflito real NÃO é mais silenciado. É registado e devolvido
-    // como objecto de conflito explícito — para a resposta poder reconhecer
-    // a contradição em vez de reafirmar a crença antiga com confiança total.
-    if (conflict && conflict.type) {
-      const key = spo.subject.toLowerCase() + '::' + relation.code + '::' + (spo.object||'').toLowerCase();
-      const existing = _conflicts.get(key);
-      const entry = existing || { existingProp: conflict.existingProp, attempts: [], lastCycle: 0 };
-      entry.attempts.push({ polarity: spo.polarity, cycle: opts.cycle || 0, ts: Date.now() });
-      entry.lastCycle = opts.cycle || 0;
-      _conflicts.set(key, entry);
+    if (!opts.hypothesis) _lastTaughtProp = result; // para o operador "também" elíptico
+    return result;
+  }
 
-      // Marca a proposição existente como disputada — reduz a sua confiança
-      // ligeiramente a cada disputa, em vez de mantê-la intocável
-      conflict.existingProp.disputed     = true;
-      conflict.existingProp.disputeCount = (conflict.existingProp.disputeCount || 0) + 1;
-      conflict.existingProp.confidence   = Math.max(0.3,
-        conflict.existingProp.confidence - 0.1
-      );
-      _persistProp(conflict.existingProp);
+  // Lê uma frase sem escrever. Passa pelos mesmos patches que o ensino, para
+  // que os nomes sejam resolvidos da mesma maneira.
+  function parse(texto) {
+    const tokens = SemanticTokenizer.extract(texto);
+    const enriched = typeof CompositionalWeight !== 'undefined' ? CompositionalWeight.compute(tokens).tokens : tokens;
+    const r = api.teach(tokens, enriched, { dryRun: true, rawInput: texto });
+    return r?.dryRun ? { claim: r.claim, tokens, enriched } : null;
+  }
 
-      console.warn('[PropStore] CONFLITO:', spo.subject, relation.code, spo.object,
-        '— existente conf:', conflict.existingProp.confidence.toFixed(2),
-        '| disputas:', conflict.existingProp.disputeCount);
-
-      return {
-        conflict:     true,
-        existingProp: conflict.existingProp,
-        attemptedPolarity: spo.polarity,
-        subject: spo.subject, object: spo.object, relation: relation.code,
-      };
-    }
-
-    const prop = makeProp(
-      spo.subject, spo.predicate, spo.object, relation,
-      {
-        confidence: opts.confidence || 1.0,
-        source:     'taught',
-        cycle:      opts.cycle || 0,
-        psiSubject: spo.psiSubject,
-        psiObject:  spo.psiObject,
-        polarity:   spo.polarity,
-        verified:   true,
-        context:    contextPhrase || null,
-        qualifier:  compound?.modifier || null,
-      }
-    );
-
-    _props.set(prop.id, prop);
-    _index(prop);
-    _persistProp(prop);
-
-    const polSign = prop.polarity === -1 ? 'NÃO ' : '';
-    console.log('[PropStore] Ensinado:', prop.subject, polSign + prop.relationLabel, prop.object,
-      '| conf:', prop.confidence.toFixed(2),
-      compound ? '| qualifier:'+compound.modifier : '');
-    _lastTaughtProp = prop; // actualiza para o operador "também" elíptico
-
-    // FIX: ensina também uma proposição secundária ligando o head ao
-    // modificador do composto — "aplicação" relaciona-se com "calor".
-    // Marcada como 'inferred' (não 'taught') porque a heurística "de"
-    // não distingue posse/composição/tema — é uma aproximação estrutural,
-    // auditável e disputável via /why e /incorrect, não uma certeza.
-    if (compound && compound.head !== compound.modifier) {
-      const qualTokens = [
-        { form: compound.head, roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.7,
-          psi: anchorPsi({form:compound.head,roles:{},semanticWeight:0.7}) },
-        { form: 'tem', roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.7,
-          psi: anchorPsi({form:'tem',roles:{},semanticWeight:0.7}) },
-        { form: compound.modifier, roles:{isStop:false,isNeg:false,isCausal:false}, semanticWeight:0.7,
-          psi: anchorPsi({form:compound.modifier,roles:{},semanticWeight:0.7}) },
-      ];
-      const existingQual = queryBySubject(compound.head, 0, true)
-        .find(p => p.object?.toLowerCase() === compound.modifier.toLowerCase());
-      // FIX: guarda auto-referencial também aqui — "X de X" não devia
-      // nunca acontecer na prática, mas não estava protegido.
-      if (!existingQual && compound.head.toLowerCase() !== compound.modifier.toLowerCase()) {
-        const qualProp = makeProp(compound.head, 'tem', compound.modifier, RelationTypes.HAS, {
-          confidence: 0.65, source: 'inferred', cycle: opts.cycle || 0, polarity: 1, verified: false,
-        });
-        _props.set(qualProp.id, qualProp);
-        _index(qualProp);
-        _persistProp(qualProp);
-        console.log('[PropStore] Qualificador inferido:', compound.head, 'tem', compound.modifier, '(conf:0.65)');
-      }
-    }
-
-    return prop;
+  // A proposição guardada que diz exactamente isto, ou null
+  function find(claim) {
+    return _sameClaim(claim).find(p => p.polarity === claim.polarity) || null;
   }
 
   // ============================================================================
   // TEACH STRUCTURED — entrada de conhecimento já resolvido (JSON de currículo)
-  // Percorre o MESMO caminho estrutural que teach(): _hasConflict, makeProp,
+  // Percorre o MESMO caminho estrutural que teach(): _commit, makeProp,
   // _index, _persistProp — a única coisa que salta é a extracção de
   // linguagem natural (_extractSPO, detectRelationType), porque os dados já
   // chegam com subject/relation/object resolvidos. Isto é deliberado: dados
@@ -921,173 +967,96 @@ const PropositionStore = (() => {
       }
     }
 
-    const conflict = _hasConflict(subject, object, relationObj, polarity, psiObject?.morphClass);
-    if (conflict === 'duplicate') {
-      const ids = _bySubject.get(subject) || new Set();
-      for (const id of ids) {
-        const p = _props.get(id);
-        if (p && p.relation === relationObj.code && p.polarity === polarity &&
-            p.object?.toLowerCase() === (object || '').toLowerCase()) {
-          p.fireCount++;
-          p.confidence = Math.min(1, p.confidence + 0.05);
-          p.lastUsed   = Date.now();
-          _persistProp(p);
-          return { ok: true, reinforced: true, prop: p };
-        }
-      }
-    }
-    if (conflict && conflict.type) {
-      return { ok: false, conflict: true, existingProp: conflict.existingProp };
-    }
-
-    const prop = makeProp(subject, null, object, relationObj, {
+    const result = _commit({ subject, object, relation: relationObj, polarity, psiSubject, psiObject,
+      context: entry.context || null, qualifier: entry.qualifier || null }, {
       confidence: entry.strength != null ? Math.max(0, Math.min(1, entry.strength)) : (opts.defaultConfidence || 1.0),
-      source:     'taught',
-      cycle:      opts.cycle || 0,
-      psiSubject, psiObject, polarity,
-      verified:   true,
-      context:    entry.context   || null,
-      qualifier:  entry.qualifier || null,
+      cycle: opts.cycle || 0,
     });
-
-    _props.set(prop.id, prop);
-    _index(prop);
-    _persistProp(prop);
-    _lastTaughtProp = prop;
-
-    return { ok: true, prop };
+    if (result.conflict) return { ok: false, conflict: true, existingProp: result.existingProp };
+    _lastTaughtProp = result;
+    return { ok: true, prop: result };
   }
 
-  // ── TABELA DE VERDADE DE POLARIDADE ────────────────────────────────────────
-  // Combina a polaridade de duas proposições em cadeia transitiva.
-  // Regra fundamental: dupla negação sobre termos DIFERENTES não produz
-  // afirmação — produz INCERTEZA. Só produz afirmação quando os termos
-  // são literalmente equivalentes (mesma relação IS usada simetricamente).
-  //
-  //  polA  polB  →  resultado
-  //  +1    +1    →  +1   (A é B, B é C ⊢ A é C)
-  //  -1    +1    →  -1   (A não é B, B é C ⊢ A não é C)
-  //  +1    -1    →  -1   (A é B, B não é C ⊢ A não é C)
-  //  -1    -1    →  null (A não é B, B não é C ⊢ NADA — incerto, não infere)
-  function combinePolarity(polA, polB) {
-    if (polA === 1  && polB === 1)  return 1;
-    if (polA === -1 && polB === 1)  return -1;
-    if (polA === 1  && polB === -1) return -1;
-    if (polA === -1 && polB === -1) return null; // bloqueia inferência
-    return null;
-  }
-
-  // Infere uma proposição a partir de duas existentes (transitividade com polaridade)
-  // "A rel B" + "B rel C" → "A rel C" com polaridade combinada e confiança reduzida
-  function inferTransitive(propA, propB) {
-    if (!propA || !propB) return null;
-    const rtA = RelationTypes[propA.relation];
-    const rtB = RelationTypes[propB.relation];
-    if (!rtA || !rtB) return null;
-
-    // Verifica compatibilidade: propA.object === propB.subject
-    if (propA.object?.toLowerCase() !== propB.subject?.toLowerCase()) return null;
-
-    // Verifica que os tipos de relação são compatíveis para transitividade
-    if (!rtA.combinesWith.includes(propB.relation)) return null;
-
-    // ── Aplica a tabela de verdade de polaridade ──────────────────────────
-    const resultPolarity = combinePolarity(propA.polarity, propB.polarity);
-    if (resultPolarity === null) {
-      // Dupla negação sobre termos diferentes — não infere, regista para auditoria
-      console.log('[PropStore] Inferência bloqueada (dupla negação incerta):',
-        propA.subject, '/', propA.relationLabel, '/', propA.object,
-        '+', propB.subject, '/', propB.relationLabel, '/', propB.object);
-      return null;
+  // ── REGRAS DE INFERÊNCIA ───────────────────────────────────────────────────
+  // "A r1 B" + "B r2 C" → "A r3 C". Só regras válidas; o catálogo completo,
+  // com excepções e propriedades não herdáveis, pertence à fase 3.
+  // - A primeira premissa tem de ser afirmativa: de "o tubarão não é mamífero"
+  //   nada se conclui sobre o que o mamífero é.
+  // - A segunda só pode ser negativa quando A pertence à classe B.
+  const CLASSE = ['IS', 'CATEGORY'];
+  const TRANSITIVAS = ['CAUSES', 'PART_OF', 'CONTAINS', 'REQUIRES', 'ENABLES'];
+  function ruleFor(a, b) {
+    if (a.polarity !== 1) return null;
+    if (CLASSE.includes(a.relation)) {
+      if (CLASSE.includes(b.relation)) return a.relation === 'IS' && b.relation === 'IS' ? 'IS' : 'CATEGORY';
+      return b.relation === 'HAS' ? 'HAS' : null;
     }
+    return b.polarity === 1 && a.relation === b.relation && TRANSITIVAS.includes(a.relation) ? a.relation : null;
+  }
 
-    // Confiança da inferência: produto das confianças × penalidade de inferência
-    // Penalidade maior quando há negação envolvida (mais propenso a erro)
-    const negationPenalty = (propA.polarity === -1 || propB.polarity === -1) ? 0.6 : 0.7;
-    let inferredConf = propA.confidence * propB.confidence * negationPenalty;
+  function _infer(propA, propB) {
+    const code = ruleFor(propA, propB);
+    if (!code || !propB.object) return null;
+    if (propA.context || propB.context || propA.qualifier || propB.qualifier) return null; // regra geral a partir de caso particular
+    if (propA.subject.toLowerCase() === propB.object.toLowerCase()) return null; // ciclo
 
-    // ── Consulta ao AntiPatternRegistry (dependência suave) ───────────────────
-    // Antes de finalizar a confiança, verifica se este candidato (sujeito+
-    // objecto+relação) se parece, por similaridade estrutural, com uma
-    // falha histórica REAL (disputada por humano — nunca por inferência
-    // anterior, ver garantia de origem no aio-patch-antipattern.js).
-    // Isto é aplicado na CRIAÇÃO da proposição inferida — nunca reescreve
-    // confiança de fatos já ensinados por humanos, só torna esta NOVA
-    // inferência mais cautelosa quando ecoa um erro já confirmado.
+    let confidence = propA.confidence * propB.confidence * (propB.polarity === -1 ? 0.6 : 0.7);
+
+    // Mais cautela quando a conclusão ecoa um erro já corrigido por uma pessoa
     let antiPatternFlag = null;
     if (typeof AntiPatternRegistry !== 'undefined' && AntiPatternRegistry.checkAgainstHistory) {
-      const check = AntiPatternRegistry.checkAgainstHistory({
-        subject: propA.subject, object: propB.object, relation: rtA.code,
-      });
+      const check = AntiPatternRegistry.checkAgainstHistory({ subject: propA.subject, object: propB.object, relation: code });
       if (check && check.matched) {
-        inferredConf *= 0.5; // penalidade adicional — eco de falha confirmada
+        confidence *= 0.5;
         antiPatternFlag = { failureRef: check.failure, subjSim: check.subjSim, objSim: check.objSim };
-        console.log('[PropStore] Inferência ecoa falha histórica — confiança reduzida:',
-          propA.subject, rtA.label, propB.object, '| conf ajustada:', inferredConf.toFixed(3));
       }
     }
+    if (confidence < 0.3) return null;
 
-    if (inferredConf < 0.3) return null;
+    const c = { subject: propA.subject, predicate: propA.predicate, object: propB.object, relation: RelationTypes[code],
+      polarity: propB.polarity, psiSubject: propA.psiSubject, psiObject: propB.psiObject, context: null, qualifier: null };
+    const OPOSTAS = 'conclusões opostas';
+    const claims  = _sameClaim(c);
+    const same    = claims.find(p => p.polarity === c.polarity);
+    const opposed = claims.filter(p => p.polarity !== c.polarity);
+    // O que uma pessoa disse, ou ainda não esclareceu, nunca é contrariado aqui
+    if (opposed.some(p => p.epistemic === 'ensinado' || p.epistemic === 'contestado' || p.pendingReason === OPOSTAS)) return null;
 
-    // FIX: bloqueia inferência auto-referencial — se a cadeia forma um
-    // ciclo (A relaciona-se com B, B relaciona-se de volta com A), a
-    // combinação transitiva produziria "A rel A", nunca detectado antes.
-    // Candidato mais provável para bugs do tipo "fogo não é fogo" vindos
-    // de inferência, não de ensino directo.
-    if (propA.subject.toLowerCase() === propB.object.toLowerCase()) {
-      console.warn('[PropStore] Inferência auto-referencial bloqueada (ciclo A→B→A):',
-        propA.subject, '/', propB.object);
-      return null;
+    const premissas = { derivedFrom: [propA.id, propB.id], confidence: +confidence.toFixed(3) };
+    if (same) {
+      // Reactiva uma conclusão suspensa que voltou a ter premissas; o resto fica como está
+      if (same.source !== 'inferred' || same.epistemic !== 'pendente' || same.quarantined) return null;
+      Object.assign(same, premissas);
+      _setState(same, 'inferido', 'premissas confirmadas de novo');
+      return same;
     }
 
-    const conflict = _hasConflict(propA.subject, propB.object, rtA, resultPolarity, propB.psiObject?.morphClass);
-    if (conflict === true) {
-      console.warn('[PropStore] Inferência geraria contradição — bloqueada:',
-        propA.subject, rtA.label, propB.object);
-      return null;
-    }
-    if (conflict === 'duplicate') return null; // já existe, não duplica
+    const rival = opposed.find(p => p.epistemic === 'inferido');
+    if (rival) { _setState(rival, 'pendente', OPOSTAS); _suspendDependents(rival.id, 'premissa suspensa'); }
 
-    const prop = makeProp(
-      propA.subject, propA.predicate, propB.object, rtA,
-      {
-        confidence:  +inferredConf.toFixed(3),
-        source:      'inferred',
-        cycle:       propA.cycle,
-        polarity:    resultPolarity,
-        verified:    false,
-        derivedFrom: [propA.id, propB.id],
-      }
-    );
-    if (antiPatternFlag) prop.antiPatternFlag = antiPatternFlag;
-
-    _props.set(prop.id, prop);
-    _index(prop);
-    _persistProp(prop);
-
-    const polSign = resultPolarity === -1 ? 'NÃO ' : '';
-    console.log('[PropStore] Inferido:', prop.subject, polSign + prop.relationLabel, prop.object,
-      '| conf:', prop.confidence.toFixed(2), '(inferred, de', propA.id, '+', propB.id, ')');
-    return prop;
+    const prop = _add(c, { ...premissas, source: 'inferred', cycle: propA.cycle, verified: false,
+      ...(rival ? { epistemic: 'pendente', pendingReason: OPOSTAS } : {}) });
+    if (antiPatternFlag) { prop.antiPatternFlag = antiPatternFlag; _persistProp(prop); }
+    return rival ? null : prop;
   }
 
-  // Busca proposições sobre um sujeito — exclui 'deprecated' por defeito
+  // Busca proposições sobre um sujeito — por defeito, só as utilizáveis
   function queryBySubject(subjectForm, minConfidence = 0.3, includeDeprecated = false) {
     const ids = _bySubject.get(subjectForm.toLowerCase()) || new Set();
     return Array.from(ids)
       .map(id => _props.get(id))
       .filter(p => p && p.confidence >= minConfidence &&
-                   (includeDeprecated || p.state !== 'deprecated'))
+                   (includeDeprecated ? p.state !== 'archived' : _usable(p)))
       .sort((a, b) => b.confidence - a.confidence);
   }
 
-  // Busca proposições por objecto (busca inversa) — exclui 'deprecated' por defeito
+  // Busca proposições por objecto (busca inversa) — por defeito, só as utilizáveis
   function queryByObject(objectForm, minConfidence = 0.3, includeDeprecated = false) {
     const ids = _byPredicate.get(objectForm.toLowerCase()) || new Set();
     return Array.from(ids)
       .map(id => _props.get(id))
       .filter(p => p && p.confidence >= minConfidence &&
-                   (includeDeprecated || p.state !== 'deprecated'))
+                   (includeDeprecated ? p.state !== 'archived' : _usable(p)))
       .sort((a, b) => b.confidence - a.confidence);
   }
 
@@ -1096,16 +1065,20 @@ const PropositionStore = (() => {
     const ids = _byRelation.get(relationType) || new Set();
     return Array.from(ids)
       .map(id => _props.get(id))
-      .filter(p => p && p.confidence >= minConfidence)
+      .filter(p => _usable(p) && p.confidence >= minConfidence)
       .sort((a, b) => b.confidence - a.confidence);
   }
 
-  // Consulta se existe conflito activo envolvendo um sujeito
-  function getActiveConflict(subjectForm) {
-    if (!subjectForm) return null;
-    const sLower = subjectForm.toLowerCase();
-    for (const [key, entry] of _conflicts) {
-      if (key.startsWith(sLower + '::')) return { key, ...entry };
+  // Contradição por esclarecer que diz respeito a esta mensagem: fala do sujeito
+  // e do objecto, ou de um sujeito sobre o qual nada mais se sabe.
+  function getActiveConflict(forms) {
+    const lista = (Array.isArray(forms) ? forms : [forms]).filter(Boolean).map(f => f.toLowerCase());
+    const nome  = x => (x || '').toLowerCase().replace(/^entity_person_/, '');
+    const fala  = x => lista.some(f => _sameForm(nome(f), nome(x), true));
+    for (const p of _props.values()) {
+      if (p.epistemic !== 'contestado' || p.quarantined || p.state !== 'active' || !fala(p.subject)) continue;
+      if (fala(p.object) || queryBySubject(p.subject).length === 0)
+        return { existingProp: p, counterProp: _props.get(p.conflictsWith) || null };
     }
     return null;
   }
@@ -1126,6 +1099,8 @@ const PropositionStore = (() => {
       if (oLower && p.object?.toLowerCase() !== oLower) continue;
       p.state        = 'deprecated';
       p.deprecatedAt = Date.now();
+      _persistProp(p);
+      _suspendDependents(p.id, 'premissa esquecida');
       marked++;
     }
 
@@ -1134,7 +1109,7 @@ const PropositionStore = (() => {
     return marked;
   }
 
-  // ── PURGE: remove de facto proposições deprecated há tempo suficiente ───────
+  // ── PURGE: arquiva proposições deprecated há tempo suficiente ───────
   // Chamado pelo Dream Cycle, não pelo utilizador directamente.
   // Só purga se: está deprecated há mais de minAgeMs E não foi reforçada
   // (fireCount baixo) desde que foi marcada — protege contra remoção de
@@ -1142,9 +1117,8 @@ const PropositionStore = (() => {
   function purgeDeprecated(minAgeMs = 300000, maxFireCount = 1) {
     const now = Date.now();
     let purged = 0;
-    const purgedIds = [];
 
-    for (const [id, p] of Array.from(_props)) {
+    for (const p of _props.values()) {
       if (p.state !== 'deprecated') continue;
       const age = now - (p.deprecatedAt || now);
       if (age < minAgeMs) continue;
@@ -1152,25 +1126,18 @@ const PropositionStore = (() => {
         // Foi usada desde que foi marcada — reactiva em vez de purgar
         p.state = 'active';
         p.deprecatedAt = null;
+        _persistProp(p);
         console.log('[PropStore] Reactivada (uso recente):', p.subject, p.object);
         continue;
       }
 
-      _props.delete(id);
-      (_bySubject.get(p.subject?.toLowerCase())  || new Set()).delete(id);
-      (_byPredicate.get(p.object?.toLowerCase()) || new Set()).delete(id);
-      (_byRelation.get(p.relation)               || new Set()).delete(id);
-      purgedIds.push(id);
+      // Arquivada, não apagada: deixa de ser usada e listada, mas pode ser reposta
+      p.state = 'archived';
+      _persistProp(p);
       purged++;
     }
 
-    // FIX: remove também do disco — mesma razão do retract()
-    if (purgedIds.length > 0) {
-      DB.open().then(() => Promise.all(purgedIds.map(id => DB.propositions.delete(id))))
-        .catch(e => console.warn('[PropStore] Falha ao purgar do disco:', e.message));
-    }
-
-    if (purged > 0) console.log('[PropStore] Dream Cycle purgou', purged, 'proposições deprecated');
+    if (purged > 0) console.log('[PropStore] Dream Cycle arquivou', purged, 'proposições deprecated');
     return purged;
   }
 
@@ -1180,51 +1147,21 @@ const PropositionStore = (() => {
   // contradição fica registada e ponderada.
   function disputeProp(prop, supersedingId) {
     if (!prop) return;
-    prop.disputed     = true;
-    prop.confidence    = Math.max(0.05, prop.confidence * 0.15);
     prop.supersededBy = supersedingId || prop.supersededBy;
+    _setState(prop, 'corrigido', 'corrigido por uma pessoa'); // guarda a confiança anterior no histórico
+    prop.confidence   = Math.max(0.05, prop.confidence * 0.15);
     _persistProp(prop);
+    _suspendDependents(prop.id, 'premissa corrigida');
   }
 
-  // Remove proposições reais do store — usado apenas internamente pelo
-  // purgeDeprecated() e por /forget como fallback directo se necessário.
-  // Devolve o número de proposições removidas.
-  function retract(subjectForm, objectForm) {
-    if (!subjectForm) return 0;
-    const sLower = subjectForm.toLowerCase();
-    const oLower = objectForm ? objectForm.toLowerCase() : null;
-    const ids = _bySubject.get(sLower) || new Set();
-    let removed = 0;
-    const removedIds = [];
+  function confirmClaim(claim) {
+    const p = find(claim);
+    if (!p) return null;
+    return _commit(claim, { correction: true });
+  }
 
-    for (const id of Array.from(ids)) {
-      const p = _props.get(id);
-      if (!p) continue;
-      if (oLower && p.object?.toLowerCase() !== oLower) continue;
-
-      _props.delete(id);
-      (_bySubject.get(p.subject?.toLowerCase())  || new Set()).delete(id);
-      (_byPredicate.get(p.object?.toLowerCase()) || new Set()).delete(id);
-      (_byRelation.get(p.relation)               || new Set()).delete(id);
-      removedIds.push(id);
-      removed++;
-    }
-
-    // FIX: remove também do IndexedDB — sem isto, a proposição "apagada"
-    // reaparecia após o próximo reload porque continuava gravada em disco
-    // (a persistência real só foi ligada depois desta função ter sido escrita).
-    if (removedIds.length > 0) {
-      DB.open().then(() => Promise.all(removedIds.map(id => DB.propositions.delete(id))))
-        .catch(e => console.warn('[PropStore] Falha ao remover do disco:', e.message));
-    }
-
-    // Limpa conflitos associados a este sujeito — já não há proposição a disputar
-    for (const key of Array.from(_conflicts.keys())) {
-      if (key.startsWith(sLower + '::')) _conflicts.delete(key);
-    }
-
-    if (removed > 0) console.log('[PropStore] Retraído:', subjectForm, objectForm||'(todos)', '|', removed, 'proposições removidas');
-    return removed;
+  function pending() {
+    return Array.from(_props.values()).filter(p => p.state === 'active' && (p.epistemic === 'pendente' || p.epistemic === 'contestado'));
   }
 
   // Busca proposições relevantes para um input (sujeito ou objecto match)
@@ -1255,43 +1192,60 @@ const PropositionStore = (() => {
       .slice(0, maxResults);
   }
 
-  // Executa inferências transitivas sobre as proposições existentes
-  // Chamado periodicamente pelo AutonomousLoop
+  // Aplica as regras às proposições utilizáveis. Chamado pelo AutonomousLoop e
+  // depois de cada correcção.
   function runInference() {
     let newInferences = 0;
-    const allProps = Array.from(_props.values())
-      .filter(p => p.source === 'taught' && p.confidence > 0.5);
-
-    for (let i = 0; i < allProps.length; i++) {
-      for (let j = 0; j < allProps.length; j++) {
-        if (i === j) continue;
-        const inferred = inferTransitive(allProps[i], allProps[j]);
-        if (inferred) newInferences++;
-      }
+    const base = Array.from(_props.values()).filter(p => _usable(p) && p.source === 'taught' && p.confidence > 0.5 && p.object);
+    const bySubj = new Map();
+    for (const p of base) {
+      const k = p.subject.toLowerCase();
+      if (!bySubj.has(k)) bySubj.set(k, []);
+      bySubj.get(k).push(p);
     }
+    for (const a of base)
+      for (const b of bySubj.get(a.object.toLowerCase()) || [])
+        if (_infer(a, b)) newInferences++;
 
-    if (newInferences > 0) {
-      console.log('[PropStore] Inferências produzidas:', newInferences);
-    }
+    if (newInferences > 0) console.log('[PropStore] Inferências produzidas:', newInferences);
     return newInferences;
   }
 
-  // Decay das proposições com baixo uso
-  function decay(cycle) {
-    const cutoff = Date.now() - 1800000; // 30 min sem uso
-    let pruned = 0;
-    for (const [id, p] of _props) {
-      if (p.source === 'inferred' && p.lastUsed < cutoff && p.fireCount < 2) {
-        _props.delete(id);
-        // Remove dos índices
-        (_bySubject.get(p.subject?.toLowerCase())  || new Set()).delete(id);
-        (_byPredicate.get(p.object?.toLowerCase()) || new Set()).delete(id);
-        (_byRelation.get(p.relation)               || new Set()).delete(id);
-        pruned++;
-      }
+  // Memórias gravadas antes dos estados epistémicos: atribui o estado e põe em
+  // quarentena o que tem sinais objectivos de corrupção. Nada é apagado, e cada
+  // registo guarda o motivo. episodes serve para reconhecer factos criados por
+  // perguntas: o episódio da mesma mensagem é gravado logo a seguir ao facto.
+  function migrateLegacy(episodes = []) {
+    const legacy = Array.from(_props.values()).filter(p => p.epistemic === undefined);
+    if (legacy.length === 0) return { total: 0, quarantined: 0 };
+    const eps = episodes.filter(e => e.timestamp && e.input).sort((a, b) => a.timestamp - b.timestamp);
+    const quarantine = (p, motivo) => {
+      p.quarantined = true;
+      _setState(p, 'pendente', 'quarentena: ' + motivo);
+    };
+    for (const p of legacy) {
+      p.epistemic = p.disputed ? (p.supersededBy ? 'corrigido' : 'contestado') : p.source === 'inferred' ? 'inferido' : 'ensinado';
+      p.quarantined = false; p.history = []; p.pendingReason = null; p.conflictsWith = null;
     }
-    if (pruned > 0) console.log('[PropStore] Decay: removidas', pruned, 'inferências');
-    return pruned;
+    for (const p of legacy.filter(p => p.source !== 'inferred')) {
+      const ep = eps.find(e => e.timestamp >= p.createdAt - 5);
+      if (!_isConcept(p.subject) || (p.object && !_isConcept(p.object))) quarantine(p, 'sujeito ou objecto inválido');
+      else if (ep && ep.timestamp - p.createdAt < 5000 && classificarOperacao(ep.input).operacao === 'perguntar') quarantine(p, 'criado por uma pergunta');
+      else _persistProp(p);
+    }
+    const vistas = new Set();
+    for (const p of legacy.filter(p => p.source === 'inferred')) {
+      const [a, b] = (p.derivedFrom || []).map(id => _props.get(id));
+      const chave = [p.subject, p.relation, p.object, p.polarity].join('|').toLowerCase();
+      const contra = _sameClaim({ ...p, relation: RelationTypes[p.relation] || RelationTypes.UNKNOWN })
+        .some(q => q.source === 'taught' && q.polarity !== p.polarity && q.epistemic !== 'corrigido' && !q.quarantined);
+      if (!a || !b || !_usable(a) || !_usable(b)) quarantine(p, 'conclusão sem premissas válidas');
+      else if (ruleFor(a, b) !== p.relation) quarantine(p, 'regra de inferência inválida');
+      else if (contra) quarantine(p, 'contraria um facto ensinado');
+      else if (vistas.has(chave)) quarantine(p, 'conclusão repetida');
+      else { vistas.add(chave); _persistProp(p); }
+    }
+    return { total: legacy.length, quarantined: legacy.filter(p => p.quarantined).length };
   }
 
   // Persiste proposição no IndexedDB
@@ -1340,6 +1294,8 @@ const PropositionStore = (() => {
       total:      _props.size,
       bySource,
       byRelation,
+      byState:    Array.from(_props.values()).reduce((r, p) => (r[p.epistemic] = (r[p.epistemic] || 0) + 1, r), {}),
+      quarantined: Array.from(_props.values()).filter(p => p.quarantined).length,
       subjects:   _bySubject.size,
       synonyms:   SynonymRegistry.size(),
     };
@@ -1351,13 +1307,16 @@ const PropositionStore = (() => {
       .sort((a, b) => b.confidence - a.confidence);
   }
 
-  return {
+  // Os métodos são chamados por aqui para passarem pelos patches que os envolvem
+  const api = {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
-    runInference, decay, warmup, stats, all, getActiveConflict, retract, teachStructured,
-    deprecate, purgeDeprecated, disputeProp,
+    runInference, warmup, stats, all, getActiveConflict, teachStructured,
+    deprecate, purgeDeprecated, disputeProp, parse, find, confirmClaim, pending, migrateLegacy,
+    markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },
     synonyms: SynonymRegistry, // expõe directamente para /why e diagnóstico
     get size() { return _props.size; },
   };
+  return api;
 })();
 
 // ============================================================================
@@ -1436,24 +1395,22 @@ const PropResponseBuilder = (() => {
     // Se o utilizador acabou de contradizer uma crença existente, a resposta
     // deve reconhecer a tensão, não reafirmar a crença antiga como se nada
     // tivesse acontecido.
-    const meaningfulTokens = (enrichedTokens || tokens).filter(t => !t.roles?.isStop);
-    for (const tok of meaningfulTokens) {
-      const activeConflict = PropositionStore.getActiveConflict(tok.form);
-      if (activeConflict) {
-        const ep = activeConflict.existingProp;
-        const neg = ep.polarity === -1 ? (lang==='pt' ? 'não ' : "doesn't ") : '';
-        const oldStatement = lang === 'pt'
-          ? `Disseste algo diferente de "${ep.subject} ${neg}${ep.relationLabel} ${ep.object}", que eu já tinha aprendido (confiança ${Math.round(ep.confidence*100)}%).`
-          : `You said something different from "${ep.subject} ${neg}${ep.relationLabel} ${ep.object}", which I had already learned (confidence ${Math.round(ep.confidence*100)}%).`;
-        return {
-          text:       oldStatement,
-          props:      [ep],
-          confidence: 0.5, // intencionalmente moderada — é uma tensão, não uma certeza
-          source:     'conflict',
-          relation:   ep.relation,
-          isConflict: true,
-        };
-      }
+    const conflito = PropositionStore.getActiveConflict(
+      (enrichedTokens || tokens).filter(t => !t.roles?.isStop).map(t => t.form));
+    if (conflito) {
+      const ep = conflito.existingProp;
+      const frase = p => (PropResponseBuilder.propToSentence(p, lang) || '').replace(/\.$/, '');
+      const outra = conflito.counterProp || { ...ep, polarity: -ep.polarity };
+      return {
+        text: lang === 'pt'
+          ? `Há uma contradição por esclarecer: "${frase(ep)}" e "${frase(outra)}". Qual é a correcta? Responde com /incorrect:"frase errada" /correct:"frase certa".`
+          : `There is an unresolved contradiction: "${frase(ep)}" and "${frase(outra)}". Which one is right? Reply with /incorrect:"wrong sentence" /correct:"right sentence".`,
+        props:      [ep, conflito.counterProp].filter(Boolean),
+        confidence: 0.5, // é uma tensão, não uma certeza
+        source:     'conflict',
+        relation:   ep.relation,
+        isConflict: true,
+      };
     }
 
     const relevant = PropositionStore.queryRelevant(enrichedTokens || tokens, 4);
@@ -1463,8 +1420,7 @@ const PropResponseBuilder = (() => {
     if (!best) return null;
 
     // Marca como usada
-    best.fireCount++;
-    best.lastUsed = Date.now();
+    PropositionStore.markUsed(best);
 
     const sentence = propToSentence(best, lang);
     if (!sentence) return null;
@@ -1546,25 +1502,33 @@ const PropResponseBuilder = (() => {
         : { tokens };
       const enrichedTokens = enrichedResult.tokens || tokens;
 
-      // Ensina a proposição do input ao store
-      // rawInput é essencial para os operadores "mas" e "também", que
-      // operam sobre a frase original, não sobre tokens já processados
-      const taught = PropositionStore.teach(tokens, enrichedTokens, {
-        confidence: 1.0,
-        cycle:      brain.cycle + 1,
-        rawInput:   inputStr,
-      });
+      const op = classificarOperacao(inputStr);
+      self._operacao = op.operacao;
+      self._respostaOperacao = null;
+      self._lastTaughtProp = null;
+      self._lastConflict   = null;
 
-      // FIX: distingue resultado normal de conflito explícito
-      if (taught && taught.conflict) {
-        self._lastTaughtProp = null;
-        self._lastConflict   = taught;
-        // Conflito real bumps frustração — consistente com o resto do sistema
-        Metacognition.update({ frustration: 0.12, confidence: -0.05 });
-        console.warn('[CONFLICT]', taught.subject, taught.relation, taught.object);
-      } else {
-        self._lastTaughtProp = taught;
-        self._lastConflict   = null;
+      if (op.operacao === 'ensinar') {
+        // rawInput é essencial para os operadores "mas" e "também", que
+        // operam sobre a frase original, não sobre tokens já processados
+        const taught = PropositionStore.teach(tokens, enrichedTokens, {
+          confidence: 1.0, cycle: brain.cycle + 1, rawInput: inputStr,
+        });
+        if (taught?.conflict) {
+          self._lastConflict = taught;
+          // Só uma contradição nova conta, e uma vez
+          if (taught.isNew) Metacognition.update({ frustration: 0.12, confidence: -0.05 });
+          if (taught.corrected) self._respostaOperacao =
+            `Já me corrigiste isto antes. Se afinal está certo, responde /confirmar:"${inputStr.replace(/["]/g, '').replace(/[.!\s]+$/, '')}".`;
+        } else {
+          self._lastTaughtProp = taught;
+        }
+      } else if (op.operacao === 'supor') {
+        const h = SemanticTokenizer.extract(op.texto);
+        const guardada = PropositionStore.teach(h, h, { hypothesis: true, cycle: brain.cycle + 1, rawInput: op.texto });
+        if (guardada) self._respostaOperacao = guardada.epistemic === 'ensinado'
+          ? 'Isso já está confirmado na minha memória.'
+          : `Fica como hipótese, sem contar como facto. Para a confirmar: /confirmar:"${op.texto.replace(/["]/g, '').replace(/[.!\s]+$/, '')}".`;
       }
 
       // Handler original
@@ -1637,6 +1601,12 @@ function isInputKnown(tokens) {
     const lang      = ResponseSynthesizer.detectLang(input || '');
     const speechAct = self._currentSpeechAct;
     const tokens    = semantic?.tokens || SemanticTokenizer.extract(input || '');
+
+    if (self._respostaOperacao) return {
+      text: self._respostaOperacao, lang, intent: 'operation', regime: opts.regime || 'STABLE',
+      resonance: 0, tension: 0, plannerUsed: false, propUsed: false, psiInput: null, collapsed: [],
+      recalled: [], episodicBoost: 0, contextPsi: opts.context?.contextPsi || null,
+    };
 
     // ── Tenta responder com proposições verificadas primeiro ─────────────────
     const propResult = PropResponseBuilder.build(
@@ -1721,11 +1691,6 @@ function isInputKnown(tokens) {
     // Inferência transitiva a cada 40 ticks
     if (this._tick % 40 === 0 && PropositionStore.size > 1) {
       PropositionStore.runInference();
-    }
-
-    // Decay de inferências a cada 60 ticks
-    if (this._tick % 60 === 0) {
-      PropositionStore.decay(this._tick);
     }
 
     // Expõe stats no tick

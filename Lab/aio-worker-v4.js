@@ -107,7 +107,8 @@ class Dexie{
   get patternClusters(){return this._tbl('patternClusters');}
   get antipatternFailures(){return this._tbl('antipatternFailures');}
   get antipatternDampened(){return this._tbl('antipatternDampened');}
-  delete(){return new Promise((ok,ko)=>{const r=indexedDB.deleteDatabase(this._name);r.onsuccess=ok;r.onerror=ko;});}
+  // Com a ligação aberta o browser deixa o pedido em espera e nada é apagado
+  delete(){if(this._idb){this._idb.close();this._idb=null;}return new Promise((ok,ko)=>{const r=indexedDB.deleteDatabase(this._name);r.onsuccess=ok;r.onerror=ko;});}
   async open(){await this._open();return this;}
   async transaction(mode,tables,fn){await this._open();return fn();}
 }
@@ -620,7 +621,7 @@ const globalKDTree = new CylindricalKDTree();
 // BatchedPersistence
 // ============================================================================
 const Persistence = (() => {
-  const queues = { nodes: new Map(), synapses: new Map(), episodes: [], stats: [] };
+  const queues = { nodes: new Map(), synapses: new Map(), episodes: [], metacognition: null };
   let timer = null;
 
   async function _flush() {
@@ -645,9 +646,10 @@ const Persistence = (() => {
         const batch = queues.episodes.splice(0);
         for (const ep of batch) await DB.episodes.add(ep);
       }
-      if (queues.stats.length > 0) {
-        const batch = queues.stats.splice(0);
-        for (const s of batch) await DB.stats.put(s);
+      if (queues.metacognition) {
+        const meta = queues.metacognition;
+        queues.metacognition = null;
+        await DB.metacognition.put(meta);
       }
     } catch(e) { console.error('[BatchedPersistence] flush error:', e); }
   }
@@ -661,9 +663,16 @@ const Persistence = (() => {
 
   return {
     saveNode(node)     { queues.nodes.set(node.id, node); _schedule(); },
-    saveSynapse(syn)   { queues.synapses.set(syn.source + '>' + syn.target, syn); _schedule(); },
+    // O id é o próprio par: gravar de novo actualiza o registo em vez de criar outro
+    saveSynapse(syn)   {
+      if (syn.id == null) syn.id = syn.source + '→' + syn.target;
+      queues.synapses.set(syn.id, syn); _schedule();
+    },
     saveEpisode(ep)    { queues.episodes.push(ep); _schedule(); },
-    saveMetacognition(meta) { queues.stats.push({ key: 'metacognition', ...meta }); _schedule(); },
+    // Só os valores: o objecto tem métodos, que a IndexedDB recusa gravar
+    saveMetacognition({ arousal, frustration, confidence, age }) {
+      queues.metacognition = { key: 'metacognition', arousal, frustration, confidence, age }; _schedule();
+    },
     bulkDeleteNodes(ids)    { return DB.nodes.bulkDelete(ids); },
     bulkDeleteSynapses(ids) { return DB.synapses.bulkDelete(ids); },
 
@@ -697,10 +706,6 @@ const Persistence = (() => {
       await DB.open();
       const m = await DB.metacognition.get('metacognition');
       return m || { arousal: 0.5, frustration: 0, confidence: 0.5, age: 0 };
-    },
-    async saveMetacognitionAsync(meta) {
-      await DB.open();
-      await DB.metacognition.put({ key: 'metacognition', ...meta });
     },
     async getMemoryStats() {
       await DB.open();
@@ -831,18 +836,22 @@ class MemoryManager {
     for (const [key] of this._activeSynapses) {
       const synapse = this.brain.synapses.get(key);
       if (!synapse||synapse.pruned){this._activeSynapses.delete(key);continue;}
-      const cyclesInactive=(now-synapse.lastReinforced)/100;
+      // Conta mensagens, não segundos, e só as que passaram desde a última
+      // verificação: fechar a página ou verificar mais vezes não apaga associações.
+      const desde=Math.min(currentCycle,Math.max(synapse.reinforcedCycle||0,synapse.decayedCycle||0));
+      const cyclesInactive=currentCycle-desde;
       if(cyclesInactive<0.5)continue;
       const isOverfit=this.overfitClusters.has(synapse.source)||this.overfitClusters.has(synapse.target);
       const multiplier=isOverfit?CFG.OVERFIT_DECAY_MULT:1.0;
       const effectiveRate=Math.min(0.99,baseDecay*multiplier);
       synapse.weight*=Math.pow(1-effectiveRate,cyclesInactive);
+      synapse.decayedCycle=currentCycle;
+      Persistence.saveSynapse(synapse);
       if(synapse.weight<CFG.MIN_RELEVANCE){
         synapse.pruned=true; synapse.prunedAt=now; synapse.prunedBy='decay_'+this.decayRegime.toLowerCase();
         this.brain.dirtySynapses.add(synapse); this._activeSynapses.delete(key);
       } else if(synapse.weight<0.3){
         synapse.weak=true;
-        if(cyclesInactive>10)this._activeSynapses.delete(key);
       }
     }
     if(Date.now()-this.lastDecayReport>5000){
@@ -912,7 +921,7 @@ class MemoryManager {
       deadNodes.forEach(id=>this.brain.nodes.delete(id));
     }
     const dirtySynapses=Array.from(this.brain.dirtySynapses).filter(s=>s.pruned);
-    if(dirtySynapses.length>0)await Persistence.bulkDeleteSynapses(dirtySynapses.map(s=>s.id));
+    if(dirtySynapses.length>0)await Persistence.bulkDeleteSynapses(dirtySynapses.map(s=>s.id).filter(id=>id!=null));
   }
 
   countConnections(nodeId){
@@ -1320,6 +1329,18 @@ class NegationGraph {
 
 const negationGraph = new NegationGraph();
 
+// O grafo de negação só vê palavras: "o café é amargo" e "o chá não é amargo"
+// parecem-lhe contraditórios. Só conta o que a memória de factos confirma e que
+// diz respeito a esta mensagem.
+function contradicoesRelevantes(tokens) {
+  const formas = tokens.filter(t => !t.roles.isStop).map(t => t.form);
+  if (typeof PropositionStore !== 'undefined' && !PropositionStore.getActiveConflict(formas)) return [];
+  return negationGraph.getContradictions().filter(c => formas.includes(c.concept));
+}
+
+// "sim" e "não" como palavras inteiras: "assim não" não é uma contradição
+const SIM_E_NAO = /(^|[^\p{L}])(sim(?=[^\p{L}]).*[^\p{L}]não|não(?=[^\p{L}]).*[^\p{L}]sim)(?=[^\p{L}]|$)/iu;
+
 // ============================================================================
 // NEURAL GRAPH — fundação geométrica real
 // createNode agora calcula e persiste ψ(w) para cada nó
@@ -1349,7 +1370,12 @@ class NeuralGraph {
       }
       this.nodes.set(n.id, n);
     });
-    synapses.forEach(s => this.synapses.set(s.source + '→' + s.target, s));
+    // Versões anteriores gravavam o mesmo par várias vezes: vale a mais recente
+    synapses.sort((a, b) => (a.lastReinforced || 0) - (b.lastReinforced || 0));
+    synapses.forEach(s => {
+      s.reinforcedCycle = 0; s.decayedCycle = 0; // os ciclos recomeçam em cada sessão
+      this.synapses.set(s.source + '→' + s.target, s);
+    });
     globalKDTree._dirty = true;
     await this.memoryManager.manage();
     return { nodeCount: nodes.length, synapseCount: synapses.length };
@@ -1533,18 +1559,6 @@ class NeuralGraph {
     return max;
   }
 
-  pruneLastConnections(intensity = 0.9) {
-    if (!this.lastSnapshot) return 0;
-    let pruned = 0;
-    this.synapses.forEach((synapse, key) => {
-      if (this.lastSnapshot.activations.has(synapse.source)||this.lastSnapshot.activations.has(synapse.target)) {
-        synapse.weight *= (1-intensity);
-        if (synapse.weight < 0.05) { synapse.pruned=true; synapse.prunedAt=Date.now(); pruned++; this.dirtySynapses.add(synapse); }
-      }
-    });
-    return pruned;
-  }
-
   hebbianConnect(sourceId, targetId, intensity = 0.1) {
     if (sourceId===targetId) return;
     const key = sourceId + '→' + targetId;
@@ -1552,6 +1566,9 @@ class NeuralGraph {
     if (existing) {
       existing.weight = Math.min(1, existing.weight + intensity * (1-existing.weight));
       existing.lastReinforced = Date.now();
+      existing.reinforcedCycle = this.cycle;
+      existing.pruned = false;
+      Persistence.saveSynapse(existing);
       if (this.memoryManager._activeSynapses) this.memoryManager._activeSynapses.set(key, this.cycle);
       return;
     }
@@ -1571,7 +1588,7 @@ class NeuralGraph {
         if (this.memoryManager._activeSynapses) this.memoryManager._activeSynapses.delete(weakestKey);  // Map.delete ok
       }
     }
-    const synapse = { source: sourceId, target: targetId, weight: intensity, created: Date.now(), lastReinforced: Date.now(), pruned: false };
+    const synapse = { source: sourceId, target: targetId, weight: intensity, created: Date.now(), lastReinforced: Date.now(), reinforcedCycle: this.cycle, pruned: false };
     this.synapses.set(key, synapse);
     this.dirtySynapses.add(synapse);
     Persistence.saveSynapse(synapse);
@@ -1657,13 +1674,12 @@ const LoboEmergente = {
       }
     };
   },
-  pruneLastConnections(intensity) { return this.brain.pruneLastConnections(intensity); }
 };
 
 const LoboInferencial = {
   propose(sensoryInput) {
     const text = typeof sensoryInput==='string' ? sensoryInput : '';
-    const hasContradiction = /(sim.*não|não.*sim|sempre.*nunca|todos.*nenhum)/i.test(text);
+    const hasContradiction = SIM_E_NAO.test(text) || /(sempre.*nunca|todos.*nenhum)/i.test(text);
     return {
       type: 'inferential',
       confidence: hasContradiction ? 0.2 : 0.8,
@@ -1688,17 +1704,13 @@ const LoboFuzzy = {
 
 const LoboAxiomas = {
   axioms: [
-    { id: 'non_contradiction', check: (s) => !/(sim.*não|não.*sim)/i.test(s), weight: 0.95 },
+    { id: 'non_contradiction', check: (s) => !SIM_E_NAO.test(s), weight: 0.95 },
     { id: 'identity', check: (s) => true, weight: 0.9 }
   ],
   evaluate(input) {
     const text = typeof input==='string' ? input : '';
     const violations = this.axioms.filter(a=>!a.check(text)).map(a=>({axiom:a.id,weight:a.weight,source:'regex'}));
-    const structuralContradictions = negationGraph.getContradictions();
-    for (const c of structuralContradictions) {
-      if (c.tension > 0.35) violations.push({ axiom:'structural_negation:'+c.concept, weight:Math.min(0.99,c.tension+0.2), source:'negation_graph', concept:c.concept, tension:c.tension });
-    }
-    return { valid: violations.length===0, violations, intensity: violations.length>0?Math.max(...violations.map(v=>v.weight)):0, structural: structuralContradictions.length };
+    return { valid: violations.length===0, violations, intensity: violations.length>0?Math.max(...violations.map(v=>v.weight)):0 };
   }
 };
 
@@ -1724,9 +1736,8 @@ class ThalamicLobe {
   }
   triggerZap(violation) {
     this.lastZap = Date.now();
-    const pruned = this.lobes.emergent.pruneLastConnections(violation.intensity*0.9);
-    Metacognition.update({ frustration:0.3, arousal:0.2 });
-    return { type:'zap', action:'STOP_RECALIBRATE', violations:violation.violations, pruned, recalibrationTime:500+(violation.intensity*1000) };
+    // Uma frase incoerente não apaga associações nem gera frustração
+    return { type:'zap', action:'STOP_RECALIBRATE', violations:violation.violations, pruned:0, recalibrationTime:500+(violation.intensity*1000) };
   }
   adjustAttention() {
     const f = Metacognition.frustration;
@@ -1857,7 +1868,6 @@ const ResponseSynthesizer = (() => {
       const text = lang === 'pt'
         ? 'Sistema em estado de dúvida. Raio colapsu para ' + psiInput.r.toFixed(3) + '. Recalibrando.'
         : 'System in doubt state. Radius collapsed to ' + psiInput.r.toFixed(3) + '. Recalibrating.';
-      Metacognition.update({ frustration: 0.1, confidence: -0.05 });
       return { text, lang, intent:'homeostasis', resonance:0, regime:regime||'STABLE' };
     }
 
@@ -3096,12 +3106,11 @@ self.onmessage = async function(e) {
       const causalPairs      = SemanticTokenizer.extractCausalPairs(semanticTokens);
 
       // 2. Grafo de negação
-      const negationResult  = negationGraph.ingest(semanticTokens);
-      const contradictions  = negationGraph.getContradictions();
+      // Uma pergunta só lê: não entra no grafo, não cria nós nem associações
+      const soLer = self._operacao === 'perguntar';
+      const negationResult  = soLer ? { created: [] } : negationGraph.ingest(semanticTokens);
+      const contradictions  = contradicoesRelevantes(semanticTokens);
       const negationSummary = negationGraph.summarize();
-      if (contradictions.length > 0 && contradictions[0].tension > 0.5) {
-        Metacognition.update({ frustration: contradictions[0].tension * 0.3 });
-      }
       if (cycle % 20 === 0) negationGraph.decay(cycle);
 
       // 3. Enriquece payload para o tálamo
@@ -3114,7 +3123,7 @@ self.onmessage = async function(e) {
 
       if (decision.type !== 'zap') {
         // 5. Cria nó com identidade geométrica real
-        if (inputStr.trim()) {
+        if (inputStr.trim() && !soLer) {
           // Calcula ψ da frase inteira
           const contextoAgente = { W_estado: Metacognition.W_estado, frustration: Metacognition.frustration };
           const phrasePsi = SemanticTokenizer.synthesizePhraseGeometry(semanticTokens, contextoAgente);
@@ -3149,7 +3158,7 @@ self.onmessage = async function(e) {
         const activation = brain.activate(inputStr);
 
         // 7. Conexões hebbianas guiadas pela geometria
-        if (semanticClusters.length > 1 && decision.confidence > 0.5) {
+        if (!soLer && semanticClusters.length > 1 && decision.confidence > 0.5) {
           for (let ci = 0; ci < semanticClusters.length-1; ci++) {
             const clA = semanticClusters[ci], clB = semanticClusters[ci+1];
             // Peso extra se as âncoras ψ dos clusters são angularmente próximas
@@ -3173,7 +3182,7 @@ self.onmessage = async function(e) {
             });
           }
         }
-        if (causalPairs.length > 0 && activation.activated.length > 1) {
+        if (!soLer && causalPairs.length > 0 && activation.activated.length > 1) {
           for (let i=0; i<activation.activated.length-1; i++) {
             brain.hebbianConnect(activation.activated[i].id, activation.activated[i+1].id, decision.confidence*0.15);
           }
@@ -3255,7 +3264,9 @@ self.onmessage = async function(e) {
       } else {
         // ZAP: persiste e notifica sem criar nó
         await Persistence.saveEpisode({ cycle, timestamp:Date.now(), decision, metacognition:serializeMeta(), input:inputStr, semantic:{tokenCount:semanticTokens.length,clusters:[],causalPairs:[],contradictions:contradictions.length} });
-        self.postMessage({ type:'decision', cycle, input:inputStr.substring(0,120), decision, metacognition:serializeMeta(), stats:brain.getStats() });
+        self.postMessage({ type:'decision', cycle, input:inputStr.substring(0,120), decision,
+          response: { text: 'Essa frase afirma e nega ao mesmo tempo. Podes dizê-la de outra forma?', intent: 'clarify' },
+          metacognition:serializeMeta(), stats:brain.getStats() });
       }
       break;
     }
@@ -3267,9 +3278,9 @@ self.onmessage = async function(e) {
       const cTokens   = SemanticTokenizer.extract(chatInput);
       const cClusters = SemanticTokenizer.cluster(cTokens);
       const cCausal   = SemanticTokenizer.extractCausalPairs(cTokens);
-      const cNegResult = negationGraph.ingest(cTokens);
-      const cContradictions = negationGraph.getContradictions();
-      if (cContradictions.length>0&&cContradictions[0].tension>0.5) Metacognition.update({frustration:cContradictions[0].tension*0.3});
+      const cSoLer = self._operacao === 'perguntar';
+      if (!cSoLer) negationGraph.ingest(cTokens);
+      const cContradictions = contradicoesRelevantes(cTokens);
       if (cycle%20===0) negationGraph.decay(cycle);
 
       const enriched = chatInput + (cContradictions.length ? ' [CONTRADIÇÃO:'+cContradictions.map(c=>c.concept).join(',')+']' : '');
@@ -3278,7 +3289,7 @@ self.onmessage = async function(e) {
 
       brain.memoryManager.recordAction(chatDecision.action||'unknown', chatDecision.confidence||0, chatDecision.dominantLobe||'unknown', cycle);
 
-      if (chatInput.trim()) {
+      if (chatInput.trim() && !cSoLer) {
         const contextoAgente = { W_estado:Metacognition.W_estado, frustration:Metacognition.frustration };
         const phrasePsi = SemanticTokenizer.synthesizePhraseGeometry(cTokens, contextoAgente);
         const chatSig = { lexical:chatInput.trim().substring(0,80), tokens:cTokens.map(t=>t.form), psiTokens:cTokens, psi:phrasePsi };
@@ -3290,7 +3301,7 @@ self.onmessage = async function(e) {
         }
       }
 
-      if (cClusters.length>1&&chatDecision.confidence>0.4) {
+      if (!cSoLer&&cClusters.length>1&&chatDecision.confidence>0.4) {
         for(let ci=0;ci<cClusters.length-1;ci++){
           const clA=cClusters[ci],clB=cClusters[ci+1];
           let psiW = clA.psi&&clB.psi ? Math.cos(Math.abs(clA.psi.theta-clB.psi.theta)*Math.PI/180)*chatDecision.confidence*0.1 : chatDecision.confidence*0.07;

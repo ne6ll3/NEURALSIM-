@@ -271,10 +271,10 @@ const CASOS = [
     await a.reabrir(); v.push(await c());
     return [v[0] === v[1] && v[1] === v[2] && v[3] > v[2] && v[3] === v[4] && v[4] === v[5] && v[5] < 1, `uma vez ${v[0]}; 5 perguntas e 5 repetições ${v[1]}; ficheiro sem origem ${v[2]}; outra fonte ${v[3]}; a mesma outra vez ${v[4]}; ao reabrir ${v[5]}`];
   })],
-  ...['conversa-pedro', 'conversa-pedro-2'].map((f, n) => ['conversa_do_pedro' + (n ? '_2' : ''), 'raciocinio', () => com(async a => {
+  ...['conversa-pedro', 'conversa-pedro-2', 'conversa-pedro-3'].map((f, n) => ['conversa_do_pedro' + (n ? '_' + (n + 1) : ''), 'raciocinio', () => com(async a => {
     const mal = [], { linhas } = require(`./dados/${f}.json`);
     for (const [i, [frase, padroes]] of linhas.entries()) {
-      if (n && i === 11) await a.reabrir();                       // a regra ensinada tem de sobreviver
+      if (n && i === [0, 11, 23][n]) await a.reabrir();                       // a regra ensinada tem de sobreviver
       const { texto } = await a.perguntar(frase); await a.inferir();
       if (/^Não guardei/.test(texto) || !texto || !padroes.every(p => new RegExp(p).test(texto))) mal.push(`"${frase}" → "${texto}"`);
     }

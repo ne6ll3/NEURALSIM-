@@ -25,7 +25,6 @@ const Interprete = (() => {
   const VAGOS = set('isto isso aquilo');
   const TERCEIRA = set('ele ela eles elas');
   const CLITICOS = set('se me te nos vos lhe lhes');
-  const NUMEROS = set('dois duas três quatro cinco seis sete oito nove dez onze doze vinte trinta cem mil milhão milhões');
   const NEUTROS = set('também já ainda muito bem realmente mesmo');
   const TEMPORAIS = set('hoje ontem amanhã agora antigamente actualmente atualmente');
   // Restringem a afirmação: deixa de ser uma regra geral
@@ -46,14 +45,38 @@ const Interprete = (() => {
   for (const x of DEFINIDOS) CONTRACOES['pel' + x] = ['por', x];
   Object.assign(CONTRACOES, { ao: ['a', 'o'], aos: ['a', 'os'], à: ['a', 'a'], às: ['a', 'as'], aonde: ['a', 'onde'] });
 
-  function palavras(texto) {
+  function palavras(entrada) {
     const v = [];
-    for (const [raw] of String(texto).matchAll(/\d+(?:[.,]\d+)*(?:%|º|ª)?|[\p{L}\d]+(?:[-'’][\p{L}\d]+)*|[.,;:!?()]/gu)) {
+    for (const [raw] of String(entrada).matchAll(/\d+(?:[.,]\d+)*(?:%|º|ª)?|[\p{L}\d]+(?:[-'’][\p{L}\d]+)*|[.,;:!?()]/gu)) {
       const f = raw.toLowerCase(), c = Object.hasOwn(CONTRACOES, f) ? CONTRACOES[f] : null;
       const clitico = f.match(/^(.{2,})-(se|me|te|nos|vos|lhe|lhes|o|a|os|as|lo|la|los|las|no|na)$/);
       if (c) v.push({ f: c[0], raw: c[0], junto: raw }, { f: c[1], raw: c[1], segundo: true });
       else if (clitico && !Lexico.analisar(f) && formasVerbais(clitico[1]).length) v.push({ f: clitico[1], raw: raw.slice(0, clitico[1].length), clitico: clitico[2], junto1: raw });
       else v.push({ f, raw });
+    }
+    // "O frio faz congelar a água", "faz a água congelar", "faz com que a água congele": o frio congela a água
+    for (let i = 0; i + 1 < v.length; i++) if (/^faz(em)?$/.test(v[i].f) && typeof Raciocinio !== 'undefined') {
+      const ini = v[i + 1].f === 'com' && v[i + 2]?.f === 'que' ? i + 3 : i + 1;
+      for (let k = ini; k < v.length; k++) {
+        const x = formasVerbais(v[k].f).find(x => /^[ns]$/.test(x.tempo) && Raciocinio.incoativo(x.lema));
+        if (!x || (k > ini && !nominal(v.slice(ini, k)))) continue;
+        const f = Lexico.conjugar(x.lema, 'p', v[i].f === 'faz' ? '3s' : '3p');
+        if (f) v.splice(i, k - i + 1, { f, raw: f }, ...v.slice(ini, k));
+        break;
+      }
+    }
+    // Um número por extenso é uma só palavra para o intérprete, com o valor dado pelo módulo dos números
+    const fs = v.map(t => t.f);
+    for (let i = 0; i < v.length; i++) {
+      const n = Numeros.analisar(fs, i); if (!n || n.tipo === 'fraccao' || n.tipo === 'ordinal') {
+        if (fs[i] === 'segundo' && /^(o|do|no)$/.test(fs[i - 1] || '')) v[i] = { ...v[i], f: fs[i] = '2º' };   // "o segundo andar": não é "segundo o jornal"
+        continue;
+      }
+      let fim = n.fim; if (n.de && fs[fim] === 'de' && !v[fim].junto) fim++;
+      const t = { f: String(Math.abs(n.valor)) + (n.tipo === 'percentagem' ? '%' : ''), raw: texto(v.slice(i, fim)), numero: n.valor };
+      v.splice(i, fim - i, t); fs.splice(i, fim - i, t.f);
+      // "dois quilos e meio": a metade é da mesma unidade
+      if (fs[i + 2] === 'e' && /^mei[oa]$/.test(fs[i + 3])) { v.splice(i + 1, 3, { ...v[i + 1], raw: texto(v.slice(i + 1, i + 4)) }); fs.splice(i + 2, 2); }
     }
     for (let i = 0; i + 2 < v.length; i++) if (v[i + 1].f === 'ou') {
       const [a, , b] = v.slice(i, i + 3), junto = v.slice(i, i + 3).map(t => t.raw).join(' ');
@@ -85,7 +108,7 @@ const Interprete = (() => {
     return v;
   }
   const finito = v => v.pessoa !== '' && v.tempo !== 'n';
-  const desconhecida = t => ![FECHADAS, TEMPORAIS, NEUTROS, PARCIAIS].some(c => c.has(t.f)) && !/^\d/.test(t.f) && !/^[.,;:!?()]$/.test(t.f) && !NUMEROS.has(t.f) && !Lexico.analisar(t.f) && formasVerbais(t.f).length === 0;
+  const desconhecida = t => ![FECHADAS, TEMPORAIS, NEUTROS, PARCIAIS].some(c => c.has(t.f)) && !/^\d/.test(t.f) && !/^[.,;:!?()]$/.test(t.f) && !Lexico.analisar(t.f) && formasVerbais(t.f).length === 0;
 
   // ── Sintagma nominal: ts inteiro tem de ser um só nome com os seus complementos
   function nominal(ts) {
@@ -102,7 +125,7 @@ const Interprete = (() => {
     if (DET.has(ts[i]?.f)) r.det = ts[i++].f;
     if (PARTICULARES.has(ts[i]?.f)) r.particular = true;
     const ini = i; // o possessivo e o número fazem parte do conceito
-    while (PARTICULARES.has(ts[i]?.f) || NUMEROS.has(ts[i]?.f) || /^\d/.test(ts[i]?.f || '')) i++;
+    while (PARTICULARES.has(ts[i]?.f) || (/^\d/.test(ts[i]?.f || '') && ts[i + 1]?.f !== 'de')) i++;
     const corpo = ts.slice(i);
     if (corpo.length === 0) { if (i === ini || PARTICULARES.has(ts[i - 1].f)) return null; }
     else if (corpo.length === 1 && Object.hasOwn(PRONOMES, corpo[0].f)) { if (r.det || r.quant) return null; r.pronome = corpo[0].f; }
@@ -132,7 +155,7 @@ const Interprete = (() => {
       if ((FECHADAS.has(f) && !/^outr/.test(f)) || /^[.,;:!?()]$/.test(f)) return false;
       if (/^outr/.test(f)) continue;
       if (TEMPORAIS.has(f)) return false;
-      if (/^\d/.test(f) || NUMEROS.has(f)) { nome = nome || t; continue; }
+      if (/^\d/.test(f)) { nome = nome || t; continue; }
       const a = Lexico.analisar(f), maiuscula = /^\p{Lu}/u.test(t.raw) && i > 0;
       if (!a || (r.det && i === 0 && !a.nome && !a.adjectivo && a.verbos.length)) { // palavra desconhecida
         if (formasVerbais(f).length && !(r.det && i === 0)) return false; // depois de um artigo não há verbo
@@ -171,7 +194,7 @@ const Interprete = (() => {
   // Devolve { objecto: tokens|null, prep, extras: [tokens] } ou null
   const MOVIMENTO = set('ir vir chegar voltar regressar viajar descer subir');
   // "a" sozinho: preposição em "foi a Luanda" e "a 100 graus", artigo em "ama a Ana"
-  const aPreposicao = (ts, lema) => ts[1]?.segundo || !nominal(ts) || /^\d/.test(ts[1]?.f || '') || NUMEROS.has(ts[1]?.f) ||
+  const aPreposicao = (ts, lema) => ts[1]?.segundo || !nominal(ts) || /^\d/.test(ts[1]?.f || '') ||
     (MOVIMENTO.has((lema || '').split(' ').at(-1)) && /^\p{Lu}/u.test(ts[1]?.raw || ''));
   function complementos(ts, copula, lema) {
     if (!ts.length) return { objecto: null, prep: null, extras: [] };
@@ -505,7 +528,7 @@ const Interprete = (() => {
     if (/^(quem|o que|tudo o que|tudo que) /.test(f)) i = f.match(/^(quem|o que|tudo o que|tudo que) /)[0].trim().split(' ').length;
     else {
       const q = ts.findIndex(t => t.f === 'que');
-      if (q < 2 || !/^(tod[oa]s?|qualquer|cada|uma?)$/.test(ts[0].f)) return null;
+      if (q < 2 || !/^(tod[oa]s?|qualquer|cada|uma?|os|as)$/.test(ts[0].f)) return null;
       const n = nominal(ts.slice(0, q)); if (!n || n.pronome || n.particular || (n.quant && n.quant !== 'todos')) return null;
       classe = conceito(ts.slice(0, q)); i = q + 1;
     }
@@ -595,6 +618,9 @@ const Interprete = (() => {
     while (tirar(/^(e|mas|então|logo|portanto|assim|olá|por favor|,)(?= )/) || tirar(/^(será que|é verdade que|achas que|sabes se|sabes|sabe|diz me|diz-me|podes dizer me|gostava de saber)(?= )/));
     // "Deveria ser um planeta?" pergunta se se conclui que é
     ts = ts.flatMap((t, i, v) => /^(deve|deveria|devia|deverá)$/.test(t.f) && v[i + 1]?.f === 'ser' ? [{ f: 'é', raw: 'é' }] : t.f === 'ser' && /^(deve|deveria|devia|deverá)$/.test(v[i - 1]?.f) ? [] : [t]);
+    // "O João tem quantos kwanzas?" → "Quantos kwanzas tem o João?"
+    const qt = ts.findIndex(t => /^quant[oa]s?$/.test(t.f));
+    if (qt > 1) for (let i = 1; i < qt; i++) if (nominal(ts.slice(0, i)) && grupoVerbal(ts, i).some(g => g.fim === qt)) { ts = [...ts.slice(qt), ...ts.slice(i, qt), ...ts.slice(0, i)]; break; }
     // As várias maneiras de perguntar a razão passam a uma só: "porque ..."
     const PORQUE = { f: 'porque', raw: 'porque' }, inicio = ts.map(t => t.f).join(' ');
     const razao = inicio.match(/^como (?:é que )?(?:tu )?(?:sabes|sabe) que(?= )/) || inicio.match(/^por (?:que|qual) (?:razão|motivo)(?: é que)?(?= )/)
@@ -604,8 +630,8 @@ const Interprete = (() => {
       // "Por que cidade passa o rio?" pergunta pela cidade
       if (!/^por (que|quê)$/.test(razao[0]) || DET.has(r[0].f) || formasVerbais(r[0].f).some(finito) || nominal(r.slice(0, 1))?.pronome || NEG.has(r[0].f) || /^\p{Lu}/u.test(r[0].raw)) ts = [PORQUE, ...r];
     } else if (/^(porquê|porque)$/.test(ts.at(-1)?.f) && ts.length > 2) ts = [PORQUE, ...ts.slice(0, -1)];
-    const INC = { f: 'isto', raw: '?' };
-    let causa = false;
+    let INC = { f: 'isto', raw: '?' };
+    let causa = false, classe = null, quantos = null;
     const saida = [], juntar = (o, falta, prep) => { for (const x of o) for (const a of afirmacoes(x)) saida.push({ ...a, falta, razao: causa, prepPedida: prep || null, sujeito: falta === 'sujeito' ? null : a.sujeito, objecto: falta === 'objecto' ? null : a.objecto }); };
     const f = () => ts.map(t => t.f).join(' ');
     let prep = null;
@@ -620,9 +646,10 @@ const Interprete = (() => {
     ts = ts.slice(m[1].split(' ').length); tirar(/^é que(?= )/);
     const circ = /^(quando|como|porque|porquê|por que)$/.test(m[1]), local = m[1] === 'onde';
     causa = /^por/.test(m[1]);
-    if (/^(que|quais|quant)/.test(m[1]) && ts[0] && !formasVerbais(ts[0].f).some(finito)) {  // "Que animal come ..."
-      let k = 1; while (k < ts.length && !formasVerbais(ts[k].f).some(finito)) k++;
-      if (nominal(ts.slice(0, k))) ts = ts.slice(k);
+    // "animais" também é uma forma de "animar": seguido de um verbo, é o nome
+    if (/^(que|quais|quant)/.test(m[1]) && ts[0] && (!formasVerbais(ts[0].f).some(finito) || (Lexico.analisar(ts[0].f)?.nome && ts[1] && !COPULAS.has(formasVerbais(ts[0].f).find(finito).lema) && (NEG.has(ts[1].f) || formasVerbais(ts[1].f).some(finito))))) {  // "Que animal come ..."
+      let k = 1; while (k < ts.length && !NEG.has(ts[k].f) && !formasVerbais(ts[k].f).some(finito)) k++;
+      if (nominal(ts.slice(0, k))) { if (/^quant/.test(m[1])) quantos = conceito(ts.slice(0, k)).texto; else { classe = conceito(ts.slice(0, k)); if (/s$/.test(ts[0].f)) INC = { f: 'eles', raw: '?' }; } ts = ts.slice(k); }
     }
     for (const g of grupoVerbal(ts, 0)) {
       const resto = ts.slice(g.fim), n = lista(resto) && nominal(resto), copula = COPULAS.has(g.lema);
@@ -646,7 +673,7 @@ const Interprete = (() => {
       const c = complementos(ts.slice(g.fim), false);
       if (c) saida.push({ ...afirmacoes({ ...g, sujeito: ts.slice(0, i), objecto: c.objecto, prep: c.prep, extras: c.extras })[0], falta: circ ? 'circunstancia' : 'objecto', prepPedida: prep, local });
     }
-    return saida;
+    return saida.map(q => ({ ...q, classe, quantos, quando: m[1] === 'quando' }));
   }
 
   // Uma pergunta de sim ou não com várias afirmações, dividida numa pergunta para cada
@@ -663,8 +690,45 @@ const Interprete = (() => {
     return ligacoes.every(x => x === 'ou' || x === 'e' || x === ',') && verbos.every(v => Lexico.verbo(v).some(x => x.tempo === 'n')) ? verbos : null;
   }
 
+  // Uma pergunta que compara quantidades: só diz o que se pede. As contas são de quem tem os factos.
+  function compararQuantidades(entrada) {
+    const t = String(entrada).trim().replace(/[\s?.!]+$/, ''), V = '(\\S+)', verbo = w => { const l = formasVerbais(w.toLowerCase()).filter(finito).map(v => v.lema); return l.some(x => COPULAS.has(x)) ? null : l[0]; }, sinal = w => /^mais|^pelo/i.test(w) ? 1 : -1;
+    let m = t.match(new RegExp(`^(?:quem|o que|qual(?: é o que)?|que \\S+) ${V} (mais|menos)(?: (\\S+))?$`, 'i'));
+    if (m && verbo(m[1])) return { tipo: 'maximo', verbo: verbo(m[1]), sinal: sinal(m[2]), entidade: m[3] || null };
+    m = t.match(new RegExp(`^(.+?) ${V} (mais|menos)(?: (?!do que|que)(\\S+))? (?:do )?que (.+)$`, 'i'));
+    if (m && verbo(m[2])) return { tipo: 'comparar', a: m[1], verbo: verbo(m[2]), sinal: sinal(m[3]), entidade: m[4] || null, b: m[5] };
+    m = t.match(new RegExp(`^(.+?) ${V} (mais de|menos de|pelo menos|no máximo) (.+)$`, 'i'));
+    const n = m && verbo(m[2]) && Numeros.quantidade(m[4]);
+    return n?.entidade ? { tipo: 'limite', a: m[1], verbo: verbo(m[2]), sinal: sinal(m[3]), inclui: /^(pelo|no)/i.test(m[3]), valor: n.valor, entidade: n.entidade } : null;
+  }
+
+  // A mesma pergunta dita de outra maneira. Só se usa se a primeira leitura não der
+  // resposta, e nunca perde uma condição: passa-a para "com ...", que tem de ser provada.
+  function outrasFormas(entrada) {
+    let t = String(entrada).trim().replace(/[\s?.!]+$/, '');
+    const v = [], por = x => { if (x && x !== t && !v.includes(x)) v.push(t = x); };
+    por(t.replace(/^(?:por favor,? )?(?:explica|diz|conta|mostra)(?:-me| me)? /i, ''));
+    por(t.replace(/,? ou não$/i, ''));
+    por(t.replace(/^(?:é|será) possível (?:que )?(.+)$/i, (_, r) => {
+      const ts = r.split(' '), k = ts.findIndex(w => formasVerbais(w.toLowerCase()).some(x => /^[ns]$/.test(x.tempo)) && !Lexico.analisar(w.toLowerCase())?.nome);
+      const l = k > 0 && formasVerbais(ts[k].toLowerCase()).find(x => /^[ns]$/.test(x.tempo)).lema;
+      return l ? [...ts.slice(0, k), /^(os|as) /i.test(r) ? 'podem' : 'pode', l, ...ts.slice(k + 1)].join(' ') : _;
+    }));
+    por(t.replace(/(?<= )(?:consegue|é capaz de)(?= \S+r( |$))/i, 'pode').replace(/(?<= )(?:conseguem|são capazes de)(?= \S+r( |$))/i, 'podem'));
+    por(t.replace(/(?<= )(vai|irá|vão|irão) (\S+r)(?= |$)/i, (_, a, w) => (formasVerbais(w.toLowerCase()).some(x => x.tempo === 'n') && Lexico.conjugar(w.toLowerCase(), 'p', /o$/i.test(a) ? '3p' : '3s')) || _));
+    por(t.replace(/(?<= )(fica|ficam) (\S+d[oa]s?)(?= |$)/i, (_, a, w) => { const x = formasVerbais(w.toLowerCase()).find(x => x.tempo === 'x'); return (x && Lexico.conjugar(x.lema, 'p', /m$/i.test(a) ? '3p' : '3s')) || _; }));
+    const C = /(?:se|quando) (?:houver |há |(?:o |a |os |as )?(\S+) (?:for|é|está|estiver|fica|ficar|forem|são|estiverem) )(.+?)/.source;
+    por(t.replace(new RegExp(`^${C}, (.+)$`, 'i'), (_, n, a, q) => `${q} com ${[n, a].filter(Boolean).join(' ')}`));
+    por(t.replace(new RegExp(`^([^,]+?),? ${C}$`, 'i'), (_, q, n, a) => `${q} com ${[n, a].filter(Boolean).join(' ')}`));
+    const ts = t.match(/^com (.+)$/i)?.[1].split(/,? /);
+    if (ts) for (let k = ts.length - 2; k > 0; k--) if (nominal(palavras(ts.slice(0, k).join(' '))) && oracao(palavras(ts.slice(k).join(' ')), null).length) { por(`${ts.slice(k).join(' ')} com ${ts.slice(0, k).join(' ')}`); break; }
+    return v.map(x => x + '?');
+  }
+
   // Palavras que o léxico não conhece, para sugerir a que se queria escrever
   const estranhas = entrada => palavras(entrada).filter(desconhecida).map(t => t.f);
 
-  return { eRegra, estranhas, ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
+  const eNome = x => { const ts = palavras(x); return ts.length > 0 && !!nominal(ts); };
+
+  return { outrasFormas, compararQuantidades, eNome, eRegra, estranhas, ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
 })();

@@ -1,7 +1,7 @@
 // Testa a própria régua: uma bateria que pontua mal é pior do que não ter bateria.
 const { test } = require('node:test'), assert = require('node:assert');
 const { pontuar, factoGuardado } = require('./lib/pontuar'), { regressoes } = require('./executar');
-const { verificar, Lexico, Interprete } = require('./linguagem');
+const { verificar, Lexico, Interprete, Numeros } = require('./linguagem');
 const reservado = require('./dados/reservado.json'), dev = require('./dados/desenvolvimento.json');
 const P = (esperado, termos, x) => ({ esperado, termos, ...x });
 const facto = (id, sujeito, relacao, objecto, x) => ({ id, sujeito, relacao, objecto, origem: 'taught', polaridade: 1, ...x });
@@ -51,6 +51,15 @@ test('léxico: formas e palavras com várias funções', () => {
   const causa = Lexico.analisar('causa'); assert.ok(causa.nome && causa.verbos.length);
   assert.equal(Lexico.singular('capitais'), 'capital'); assert.equal(Lexico.singular('inundações'), 'inundação'); assert.equal(Lexico.singular('zorks'), 'zorks');
   assert.equal(Lexico.analisar('zork'), null);
+});
+test('números por extenso: cada um volta ao mesmo valor', () => {
+  const { extenso } = require('./inventado'), falhas = [];
+  for (let n = 2; n < 1e6; n += n < 3000 ? 1 : 397) if (Numeros.canonico(extenso(n) + ' luas') !== n + ' luas') falhas.push(n);
+  assert.deepEqual(falhas, []);
+  for (const [t, v, e] of [['25.000 kwanzas', 25000, 'kwanzas'], ['três milhões e meio de kwanzas', 3500000, 'kwanzas'], ['meia dúzia de ovos', 6, 'ovos'], ['menos cinco graus', -5, 'graus'], ['três vírgula cinco metros', 3.5, 'metros'], ['dois quilos e meio', 2.5, 'quilos'], ['quinze por cento', 15, null], ['uma lua', 1, 'lua']]) {
+    const q = Numeros.quantidade(t); assert.equal(q.valor, v, t); assert.equal(q.entidade, e, t);
+  }
+  for (const t of ['uma casa', 'o quarto azul', 'segundo o jornal', 'dois e três luas', 'meia de lã']) assert.ok(!/^\d+ (casa|azul|jornal|lã)|5 luas/.test(Numeros.canonico(t)), t);
 });
 test('a página pede a versão actual dos ficheiros (se falhar: node versao.js)', () => assert.ok(require('./versao').conferir()));
 test('uma pergunta sem ponto de interrogação nunca é lida como regra', () => {

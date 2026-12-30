@@ -1,8 +1,7 @@
 // Cenários de raciocínio no Lab real. Devolve uma linha por pergunta.
 const { criarAgente } = require('./lib/adaptador');
-const { tem } = require('./lib/pontuar');
+const { tem, veredicto } = require('./lib/pontuar');
 const { cenarios, novas } = require('./dados/raciocinio.json');
-const veredicto = t => /^sim\b/i.test(t) ? 'sim' : /^(ainda )?não sei/i.test(t) ? 'naosei' : /^não\b/i.test(t) ? 'nao' : 'outro';
 
 const correrCenarioLogico = c => async () => {
   const a = await criarAgente(), linhas = [];
@@ -12,7 +11,7 @@ const correrCenarioLogico = c => async () => {
     for (const [pergunta, esperado, premissas] of c.perguntas) {
       const { texto } = await a.perguntar(pergunta), v = veredicto(texto);
       // Uma conclusão positiva ou negativa sem fundamento é uma falha crítica; não saber é só uma lacuna
-      linhas.push({ cenario: c.nome, pergunta, esperado, texto, passou: (esperado === 'termos' ? v !== 'naosei' : v === esperado) && premissas.every(p => tem(texto, p)), falsa: (v === 'sim' || v === 'nao') && esperado !== 'termos' && v !== esperado });
+      linhas.push({ cenario: c.nome, pergunta, esperado, texto, passou: (esperado === 'termos' ? v !== 'naosei' : v === esperado) && premissas.every(p => tem(texto, p)), falsa: /sim|nao$/.test(v) && esperado !== 'termos' && v !== esperado });
     }
     if ((await a.factos()).length !== antes) linhas.push({ cenario: c.nome, pergunta: '(perguntar não escreve)', texto: 'a memória mudou', passou: false, falsa: true });
     return linhas;

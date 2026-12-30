@@ -5,14 +5,14 @@ As colunas de efeito vêm de `npm run ablacao` (cada patch substituído por um f
 
 ## Percurso de uma mensagem
 
-`script.js` cria um Worker que carrega o núcleo, os dados do léxico e 15 patches. A maioria dos patches envolve
+`script.js` cria um Worker que carrega o núcleo, os dados do léxico e 17 patches. A maioria dos patches envolve
 `self.onmessage`, por isso **o último a carregar é o primeiro a receber a mensagem**:
 
-backup → antipattern → reconciliation → import → patternlayer → commands → quantity → entityframe → propositions → orchestration → semantic-depth → semanticwalker → context → núcleo
+backup → antipattern → reconciliation → import → patternlayer → commands → entityframe → propositions → orchestration → semantic-depth → semanticwalker → context → núcleo
 
-`lexico` e `interprete` carregam logo a seguir ao núcleo e não envolvem mensagens: são consultados pelo `propositions`.
+`lexico`, `numeros`, `interprete`, `raciocinio`, `quantity` e `explorar` não envolvem mensagens: são consultados pelo `propositions`.
 
-O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer → commands → quantity → entityframe → propositions.
+O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer → commands → entityframe → propositions.
 
 ## Módulos
 
@@ -21,6 +21,7 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | `aio-worker-v4` | ψ, grafo de nós e sinapses, IndexedDB, ciclos | nada | mensagem → decisão e resposta | não se pode desligar | Usado. O texto por proximidade de ψ já não é mostrado como resposta |
 | `lexico` + `lexico-pt-*` | classes e forma de base das palavras | nada | palavra → funções possíveis | não se pode desligar | Usado. Não contém significados |
 | `interprete` | quem faz o quê a quem, negação, quantificadores, contexto, ambiguidade | lexico | frase → afirmações ou motivo | não se pode desligar | Usado. Só lê, nunca escreve |
+| `numeros` | reconhece números por extenso ou em algarismos, analisa a estrutura e dá o valor canónico | nada | texto → valor, tipo e entidade | não se pode desligar | Usado. Não conhece intenções nem a memória |
 | `raciocinio` | catálogo de regras e motor: o que se segue do que foi ensinado, e o que não se segue | lexico | afirmação + factos → veredicto, premissas e regra | não se pode desligar | Usado. Só lê, nunca escreve |
 | `context` | acto de fala, tópico | núcleo | texto → classificação | nenhum desde a Fase 2 | Deixou de influenciar as respostas factuais |
 | `semanticwalker` | percurso por ligações definidoras, `/walk` | propositions, **carregado antes dela** | conceito → caminho | nenhum | **Inactivo**: a verificação de dependência falha e `/walk` não é reconhecido |
@@ -28,7 +29,8 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | `orchestration` | liga emoção, objectivos, previsão e resposta | núcleo, semantic-depth | envolve 11 funções do núcleo | nenhum acima do ruído | Sem efeito visível nas perguntas |
 | `propositions` | factos, relações, inferência, resposta factual | núcleo, context | frase → proposição → resposta | 24 → 1 certas; 20 → 0 factos | **O coração do agente** |
 | `entityframe` | pronomes e nomes próprios | propositions | tokens → identidade | nenhum desde a Fase 2 | Usado para "eu" e "tu". Os nomes próprios passaram a ser guardados pelo nome |
-| `quantity` | extrai números para um campo do facto | propositions | tokens → `quantity` | nenhum | A frase do teste, "Duas moléculas de água…", não guardou quantidade |
+| `quantity` | associa cada número à entidade do facto e compara ("quem tem mais luas?") | numeros, interprete, propositions | pergunta → resposta com premissas | por medir | Refeito no PR 8: o campo que gravava não era lido por ninguém |
+| `explorar` | "como é", "o que sabes de", proximidade entre conceitos | propositions | pergunta → resposta com razões | por medir | Só lê. A proximidade é calculada, nunca guardada |
 | `commands` | `/incorrect`, `/correct`, `/mean`, `/oppose`, `/why`… | propositions | comando → alteração | guia 20 → 16; `/mean`, `/why`, `/oppose` | Usado. Inclui `/confirmar` e `/pendentes` |
 | `patternlayer` | agrupa correcções parecidas | commands, propositions | disputa → padrão | só `/patterns` | Só ferramenta de consulta, neste teste |
 | `import` | importa factos de JSON | propositions | JSON → factos | nenhum | **Sem botão nem chamada na página** |
@@ -38,6 +40,24 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 
 "Ruído": entre execuções iguais, o texto de uma resposta pode variar. A pontuação não varia.
 "Sem efeito medido" quer dizer sem efeito **nesta bateria**, e não que o módulo possa ser apagado.
+
+## Números: quem faz o quê
+
+| Papel | Onde |
+|---|---|
+| Reconhecer palavras numéricas | `Numeros.reconhecer` |
+| Analisar a estrutura ("vinte e cinco mil") | `Numeros.analisar` |
+| Valor canónico | `Numeros.canonico` |
+| Perceber o que se pede | `Interprete.perguntar`, `Interprete.compararQuantidades` |
+| Associar o número a uma entidade | `Numeros.quantidade` (na frase) e `Quantidades` (na memória) |
+
+## Três graus de resposta
+
+| Resposta | Quando |
+|---|---|
+| "Sim" / "Não" | foi ensinado, ou segue-se de "todos", de uma classe ou de uma regra com condições |
+| "Em princípio, sim/não" | segue-se de uma regra geral sem "todos" ("os líquidos congelam"). Vence a classe mais próxima, e uma excepção vence sempre. Não é guardada nem serve de premissa |
+| "Não sei" | nada do que foi ensinado o permite dizer, ou há duas regras gerais opostas |
 
 ## Riscos de sobreposição
 

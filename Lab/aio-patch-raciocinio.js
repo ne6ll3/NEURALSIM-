@@ -29,6 +29,10 @@ const CATALOGO = {
   inversa:      { nome: 'relação inversa', forca: 1 },
   // A tem B, B é C → A tem um C
   generalizar:  { nome: 'generalização', forca: 1 },
+  // X congela Y → Y congela. Só com verbos em que quem sofre a acção também a faz sozinho
+  causativa:    { nome: 'efeito da acção', forca: 1 },
+  // A faz X → A pode fazer X
+  possibilidade: { nome: 'o que se faz é possível', forca: 1 },
   // Nenhum B é C, A é C → A não é B
   disjuncao:    { nome: 'classes incompatíveis', forca: 1 },
 };
@@ -59,6 +63,9 @@ const Raciocinio = (() => {
   const QUALIDADES = set('cor qualidade característica propriedade estado forma sabor sentimento emoção temperatura defeito virtude adjectivo tamanho');
   const NAO_SUBSECTIVOS = set('falso falsa suposto suposta alegado alegada artificial imaginário imaginária antigo antiga futuro futura');
   const POSSESSIVO = /^(meu|minha|teu|tua|seu|sua|nosso|nossa|este|esta|esse|essa|aquele|aquela) (.+)$/;
+  // "O frio congela a água" e "a água congela": o mesmo acontecimento, visto dos dois lados
+  const INCOATIVOS = set('congelar descongelar derreter fundir solidificar queimar arder ferver aquecer arrefecer esfriar secar molhar partir quebrar rachar evaporar condensar dissolver dilatar contrair encolher esticar amolecer endurecer enferrujar oxidar apodrecer amadurecer explodir rebentar acender apagar abrir fechar encher esvaziar afundar crescer engordar enfraquecer dobrar rasgar entortar escurecer clarear cicatrizar');
+  const incoativo = p => { const m = String(p || '').replace(/-se$/, ''); return INCOATIVOS.has(m.replace(/^poder /, '')) ? m : null; };
   const MAX_NOS = 200;
   const fam = r => r === 'CATEGORY' ? 'IS' : r;
   const adjectivo = w => { const a = Lexico.analisar(w); return !!a?.adjectivo; };
@@ -75,7 +82,11 @@ const Raciocinio = (() => {
   function regraDe(rel, prep) { return PROPRIEDADES[rel] || PROPRIEDADES[rel + (prep ? ' ' + prep : '')] || {}; }
 
   // Uma regra geral não sai de um caso particular, passado, situado ou incompleto
-  const geral = p => !p.context && !p.qualifier && !p.parcial && !p.tempo && !p.complementos?.length && !!p.subject;
+  // "porque ..." explica o facto, não o limita: "o álcool não congela porque tem etanol" vale sempre
+  const contexto = p => /^(porque|pois|já que|visto que|uma vez que)(?= )/i.test(p.context || '') ? null : p.context;
+  // "os líquidos", "a madeira": a acção recai sobre a classe toda, e não sobre um caso
+  const todaAClasse = p => { const o = p.superficie?.o || ''; return /^(tod[oa]s )?(os|as) /i.test(o) || (/^(o|a) (?=\p{Ll})/u.test(o) && !nomeProprio(p)); };
+  const geral = p => !contexto(p) && !p.qualifier && !p.parcial && !p.tempo && !p.complementos?.length && !!p.subject;
   const universal = p => /^(todos|nenhum)$/.test(p.quantificador || '');
 
   // O que diz "A é B": uma classe, a mesma coisa com outro nome, ou uma qualidade
@@ -139,9 +150,10 @@ const Raciocinio = (() => {
     // disso no que foi ensinado, e nunca se for dado como cor, estado ou outra qualidade.
     function usadaComoClasse(p, t, o) {
       if (t !== 'ambiguo' && t !== 'qualidade') return false;
+      if (/^(a|as) /i.test(p.superficie?.s || '') && /o$/.test(o) && t === 'ambiguo') return true;   // "a água é líquido": não concorda, é o nome
       const sobre = porSujeito(o);
       if (sobre.some(q => fam(q.relation) === 'IS' && q.object && QUALIDADES.has(chave(q.object).split(' ')[0]))) return false;
-      return (t === 'ambiguo' && (nomeProprio(p) || p.superficie === null)) || sobre.some(q => q.polarity === 1 && tipoDe(q, chave) === 'classe' || /^(todos |todas )?(os|as) /i.test(q.superficie?.s || '')) ||
+      return (t === 'ambiguo' && (nomeProprio(p) || p.superficie === null)) || sobre.some(q => q.polarity === 1 && tipoDe(q, chave) === 'classe' || /^(todos |todas )?(os|as) |^\S+s$/i.test(q.superficie?.s || '')) ||
         porObjecto(o).some(q => tipoDe(q, chave) === 'classe' && chave(q.object) === o);
     }
 
@@ -165,13 +177,15 @@ const Raciocinio = (() => {
           if (t === 'classe') visitar(o, [...via, p], degraus + 1);
           else if (t === 'identidade' && degraus === 0) visitar(o, [...via, p], 0);
           else if (usadaComoClasse(p, t, o)) visitar(o, [...via, p], degraus + 1);
+          // "A água é líquida" e "os líquidos congelam": a mesma classe no feminino
+          else if (/[^e]a$/.test(o || '') && !o.includes(' ') && usadaComoClasse(p, t, o.slice(0, -1) + 'o')) visitar(o.slice(0, -1) + 'o', [...via, p], degraus + 1);
         }
         if (degraus === 0) for (const p of porObjecto(n))
           if (p.polarity === 1 && geral(p) && chave(p.object) === n && tipoDe(p, chave) === 'identidade') visitar(chave(p.subject), [...via, p], 0);
         // Esgotado o que foi dito, as regras com condições podem dar mais uma classe
         if (!fila.length) for (const R of regras) {
           const o = R.object && chave(R.object);
-          if (R.polarity !== 1 || nos.has(o) || !['classe', 'ambiguo'].includes(tipoDe(R, chave)) || porSujeito(s).some(p => p.polarity === -1 && fam(p.relation) === 'IS' && p.object && chave(p.object) === o)) continue;
+          if (R.polarity !== 1 || nos.has(o) || !(['classe', 'ambiguo'].includes(tipoDe(R, chave)) || usadaComoClasse(R, tipoDe(R, chave), o)) || porSujeito(s).some(p => p.polarity === -1 && fam(p.relation) === 'IS' && p.object && chave(p.object) === o)) continue;
           const r = satisfaz(s, R);
           if (r.ok) visitar(o, [...r.premissas, R], 1);
         }
@@ -201,11 +215,53 @@ const Raciocinio = (() => {
     const PASSADO = set('r i');
     const mesmoTempo = (a, b) => (a || null) === (b || null) || (PASSADO.has(a) && PASSADO.has(b));
     const palavras = x => String(x || '').toLowerCase().match(/[\p{L}\d-]+/gu) || [];
-    const condicoes = x => palavras([x.context, ...(x.complementos || [])].filter(Boolean).join(' ')).map(chave).sort().join(' ');
+    const condicoes = x => palavras([contexto(x), ...(x.complementos || [])].filter(Boolean).join(' ')).map(chave).sort().join(' ');
     // Um facto directo tem de valer nas mesmas condições. "Vende fruta no mercado"
     // afirma que vende fruta; "é invisível na água" não afirma que é invisível.
     const mesmasCondicoes = (p, c) => condicoes(p) === condicoes(c) ||
-      (!condicoes(c) && !p.context && p.polarity === 1 && !['IS', 'HAS'].includes(fam(p.relation)) && !/^(estar|ficar|parecer)/.test(p.relation));
+      (!condicoes(c) && !contexto(p) && p.polarity === 1 && !['IS', 'HAS'].includes(fam(p.relation)) && !/^(estar|ficar|parecer)/.test(p.relation));
+
+    // Um facto geral com uma circunstância ("congelam com temperatura negativa") também serve
+    // para a pergunta sem ela, desde que afirme; a circunstância aparece na resposta.
+    const naGeneralidade = (p, c) => !p.qualifier && !p.parcial && !p.tempo && !c.tempo && !p.condicoes && (condicoes(p) === condicoes(c) || (!condicoes(c) && p.polarity === 1));
+    const LIGA = set('com por pelo pela pelos pelas de o a os as em no na devido graças à ao quando há');
+    const agente = x => condicoes(x).split(' ').filter(w => w && !LIGA.has(w)).join(' ');
+    const mesmoAgente = (x, s) => agente(x) === chave(s).split(' ').sort().join(' ');
+    const accao = c => !/^(IS|HAS|CONTAINS|PART_OF|SIMILAR|OPPOSES)$/.test(c.rel) && !c.preposicao && !comparacao(c.rel);
+
+    const circunstancial = (p, verbo) => incoativo(p.predicate) === verbo && p.object && /^(com|por|a|em|sob|abaixo|acima)$/.test(p.preposicao || '') && p.polarity === 1 && !p.tempo && !p.parcial && !p.condicoes;
+
+    // O que se diz da acção sobre uma classe vale, em princípio, para cada membro dela,
+    // e o que acontece a quem sofre a acção também se diz dele
+    function porAccao(c, nos, v, gerais, juntar) {
+      if (c.tempo || !accao(c)) return;
+      if (c.o && !condicoes(c)) for (const [no, { via: vo, degraus: go }] of acima(c.o)) if (go) for (const p of porObjecto(no)) {
+        const s = nos.get(chave(p.subject));
+        if (s && chave(p.object) === no && mesmaRelacao(p, c) && naGeneralidade(p, c) && todaAClasse(p)) gerais.push({ polaridade: p.polarity, no: chave(p.subject), noO: no, premissas: [...s.via, p, ...vo] });
+      }
+      const verbo = incoativo(c.predicate); if (!verbo) return;
+      if (c.o) {
+        const r = decidir(derivar({ ...c, s: c.o, o: null, object: null }));
+        if (r.veredicto === -1) { juntar(-1, c.s, r.premissas, 'causativa'); v.at(-1).noO = c.o; }
+        else if (r.geral?.polaridade === -1) gerais.push({ polaridade: -1, no: c.s, noO: r.geral.noO || r.geral.no, premissas: r.geral.premissas });
+        for (const [no, { via }] of acima(c.o)) for (const p of porSujeito(no))
+          if (incoativo(p.predicate) === verbo && !p.object && p.polarity === 1 && !p.tempo && !p.parcial && !p.condicoes && mesmoAgente(p, c.s) || circunstancial(p, verbo) && /^(com|por)$/.test(p.preposicao) && chave(p.object) === c.s) gerais.push({ polaridade: 1, no: c.s, noO: no, premissas: [...via, p] });
+        return;
+      }
+      // "A água congela com o frio", "a zero graus": congela, nessa circunstância
+      if (!condicoes(c)) for (const [n, { via, degraus }] of nos) for (const p of porSujeito(n)) if (circunstancial(p, verbo)) {
+        if (degraus) gerais.push({ polaridade: 1, no: n, premissas: [...via, p] }); else { juntar(1, n, [...via, p], 'causativa'); if (!via.length) v.at(-1).directo = true; }
+      }
+      const sim = [], nao = [];
+      for (const [no, { via, degraus }] of nos) for (const p of porObjecto(no)) {
+        if (incoativo(p.predicate) !== verbo || chave(p.object) !== no || p.preposicao || p.tempo || p.parcial || p.condicoes || (degraus && !todaAClasse(p)) || (condicoes(c) && !mesmoAgente(c, p.subject))) continue;
+        if (p.polarity === 1 && !degraus) juntar(1, no, [...via, p], 'causativa');
+        (p.polarity === 1 ? sim : nao).push({ polaridade: p.polarity, no, premissas: [...via, p], de: chave(p.subject) });
+      }
+      // "O vento não derrete o gelo" só diz que o gelo não derrete se não houver outra coisa que o derreta
+      const outros = sim.length || gerais.some(g => g.polaridade === 1);
+      gerais.push(...sim, ...nao.filter(n => outros && sim.every(x => x.de === n.de)));
+    }
 
     // Caminhos numa relação transitiva ou numa comparação
     function caminho(de, ate, vizinhos) {
@@ -236,14 +292,17 @@ const Raciocinio = (() => {
           if (!mesmoTempo(p.tempo, c.tempo) || p.parcial || !mesmasCondicoes(p, c)) continue;
           if (mesmoObjecto(p, c)) { juntar(p.polarity, n, [...via, p], 'identidade'); if (!via.length) v.at(-1).directo = true; continue; }
         } else {
-          if (situado || !geral(p)) continue;
+          if (situado || !geral(p)) {
+            if (!props.herda && !tipoDe(p, chave) && naGeneralidade(p, c) && mesmoObjecto(p, c)) { if (universal(p)) juntar(p.polarity, n, [...via, p], 'universal'); else gerais.push({ polaridade: p.polarity, no: n, premissas: [...via, p] }); }
+            continue;
+          }
           if (mesmoObjecto(p, c)) {
             const t = tipoDe(p, chave);
             if (t === 'classe') juntar(p.polarity, n, [...via, p], 'classe');
             else if (universal(p)) juntar(p.polarity, n, [...via, p], 'universal');
             else if (t === 'especie' || t === 'identidade') continue;
             else if (props.herda && !NOMES_DA_ESPECIE.has((c.o || '').split(' ').at(-1))) juntar(p.polarity, n, [...via, p], 'heranca');
-            else gerais.push({ polaridade: p.polarity, no: n, premissas: [...via, p] });
+            else gerais.push({ polaridade: p.polarity, no: n, premissas: [...via, p], fraco: !!props.herda || DA_ESPECIE.has((c.o || '').split(' ')[0]) });
             continue;
           }
         }
@@ -254,6 +313,7 @@ const Raciocinio = (() => {
           if (x?.via.length) juntar(p.polarity, n, [...via, p, ...x.via], 'generalizar', degraus ? CATALOGO.heranca.forca : 1);
         }
       }
+      porAccao(c, nos, v, gerais, juntar);
       const porSaber = [];
       if (!situado) for (const R of regras) {
         if (!mesmaRelacao(R, c) || !mesmoObjecto(R, c)) continue;
@@ -293,9 +353,20 @@ const Raciocinio = (() => {
       const c = { ...a, s: chave(a.subject), o: a.object ? chave(a.object) : null, rel: fam(a.relation.code) };
       if (c.quantificador && !/^(nenhum|todos|alguns|nem todos)$/.test(c.quantificador)) return NADA;
       if (c.quantificador) return provarQuantidade(c);
-      const d = derivar(c), r = decidir(d, c.razao);
+      const d = derivar(c), r = possivel(c, decidir(d, c.razao));
       if (r.veredicto || r.conflito || r.geral || !d.porSaber?.length) return r;
       return { ...r, porSaber: d.porSaber.sort((a, b) => a.falta.length - b.falta.length)[0] };
+    }
+
+    // "Pode congelar?": se congela, pode. Não congelar não prova que não possa.
+    function possivel(c, r) {
+      // "A água congela com o frio?" é o mesmo que "o frio congela a água?"
+      if (!r.veredicto && !r.conflito && !r.geral && c.o && /^(com|por)$/.test(c.preposicao || '') && incoativo(c.predicate)) return decidir(derivar({ ...c, s: c.o, o: c.s, subject: c.object, object: c.subject, preposicao: null }));
+      const V = /^poder (.+)$/.exec(c.predicate || '')?.[1];
+      if (!V || r.veredicto || r.conflito) return r;
+      const x = decidir(derivar({ ...c, predicate: V, rel: V }));
+      if (x.veredicto === 1) return { ...x, directo: false, regras: [...new Set([...x.regras, 'possibilidade'])] };
+      return x.geral && (!r.geral || (x.geral.no !== r.geral.no && acima(x.geral.no).has(r.geral.no))) ? x : r;
     }
 
     // razao: quem pergunta "porquê" quer as premissas, e não o próprio facto repetido
@@ -306,7 +377,9 @@ const Raciocinio = (() => {
         return resultado(outras.sort((d, e) => confianca(e) - confianca(d))[0] || f);
       }
       // O mais específico vence: o que se sabe do pinguim passa à frente do que se sabe das aves
-      const vencidas = [], maisGeral = (d, e) => d.no !== e.no && d.no === 'tudo' || d.no !== e.no && e.no !== 'tudo' && acima(e.no).has(d.no) && !acima(d.no).has(e.no);
+      const vencidas = [], 
+        sobe = (a, b) => a !== b && (a === 'tudo' || (b !== 'tudo' && acima(b).has(a) && !acima(a).has(b))),
+        maisGeral = (d, e) => { const o = d.noO && d.noO !== e.noO && (!e.noO || sobe(d.noO, e.noO)), s = sobe(d.no, e.no); return (s && (o || d.noO === e.noO || !d.noO)) || (o && d.no === e.no); };
       let ficam = v.filter(d => { const e = [...v, ...gerais].find(e => e.polaridade !== d.polaridade && maisGeral(d, e)); if (e) vencidas.push([d, e]); return !e; });
       const pro = ficam.filter(d => d.polaridade === 1), contra = ficam.filter(d => d.polaridade === -1);
       if (pro.length && contra.length) return { ...NADA, conflito: [pro[0], contra[0]], premissas: [...pro[0].premissas, ...contra[0].premissas] };
@@ -314,7 +387,28 @@ const Raciocinio = (() => {
       if (ficam.length) return resultado(ficam[0]);
       // Só o geral mais específico interessa a quem pergunta
       const g = gerais.find(d => !gerais.some(e => maisGeral(d, e)));
+      // Duas regras gerais opostas, nenhuma mais específica: não há por onde escolher
+      const contrario = g && gerais.find(d => d.polaridade !== g.polaridade && !gerais.some(e => maisGeral(d, e)));
+      if (contrario) return { ...NADA, conflito: [g, contrario], premissas: [...g.premissas, ...contrario.premissas] };
       return g ? { ...NADA, geral: g, premissas: g.premissas } : NADA;
+    }
+
+    // Os membros conhecidos de uma classe para os quais a afirmação tem este sinal
+    function membros(classe, a, sinal) {
+      const c = { ...a, o: a.object ? chave(a.object) : null, rel: fam(a.relation.code), quantificador: null }, v = [];
+      for (const k of abaixo(classe)) { const r = possivel({ ...c, s: k }, decidir(derivar({ ...c, s: k }))); if ((r.veredicto || r.geral?.polaridade) === sinal && !r.geral?.fraco) v.push({ k, r, nome: porSujeito(k).find(p => p.superficie)?.superficie.s || k }); }
+      return v;
+    }
+    // Quem faz isto à classe a que o objecto pertence: "O que congela a água?"
+    function agentes(a, sinal) {
+      const c = { ...a, o: chave(a.object), rel: fam(a.relation.code) }, v = [];
+      if (!accao(c)) return v;
+      for (const [no, { degraus }] of acima(c.o)) if (degraus) for (const p of porObjecto(no)) {
+        if (chave(p.object) !== no || p.polarity !== sinal || !mesmaRelacao(p, c)) continue;
+        const r = decidir(derivar({ ...c, s: chave(p.subject) }));
+        if (r.geral?.polaridade === sinal && !v.some(x => x.p === p)) v.push({ p, r });
+      }
+      return v;
     }
 
     // O que se diria desta afirmação se só se olhasse para as classes acima: a regra
@@ -323,7 +417,7 @@ const Raciocinio = (() => {
       const c = { ...a, s: chave(a.subject), o: a.object ? chave(a.object) : null, rel: fam(a.relation.code) };
       if (c.quantificador) return null;
       const { v, gerais } = derivar(c);
-      return [...v, ...gerais].find(d => d.no !== c.s && !d.directo && d.polaridade === -polaridade && d.regra !== 'disjuncao') || null;
+      return [...v, ...gerais].find(d => (d.no !== c.s || (d.noO && d.noO !== c.o)) && !d.directo && d.polaridade === -polaridade && d.regra !== 'disjuncao') || null;
     }
 
     // Os membros conhecidos de uma classe, para contra-exemplos
@@ -352,7 +446,7 @@ const Raciocinio = (() => {
         for (const p of parciais) if (p.polarity === alvo) return { veredicto: 1, premissas: [p], directo: true, regras: [], confianca: p.confidence };
         const d = v.find(d => d.polaridade === alvo && d.no === c.s) || v.find(d => d.polaridade === alvo && forte(d));
         if (d) return resultado({ ...d, polaridade: 1 });
-        for (const k of abaixo(c.s)) { const r = decidir(derivar({ ...c, s: k, quantificador: null })); if (r.veredicto === alvo) return { ...r, veredicto: 1, directo: false, regras: ['classe'], premissas: [...new Set([...acima(k).get(c.s).via, ...r.premissas])] }; }
+        for (const k of abaixo(c.s)) { const r0 = decidir(derivar({ ...c, s: k, quantificador: null })), r = r0.geral?.no === k && !r0.geral.fraco ? { ...r0, veredicto: r0.geral.polaridade, confianca: 0.5 } : r0; if (r.veredicto === alvo) return { ...r, veredicto: 1, directo: false, regras: ['classe'], premissas: [...new Set([...acima(k).get(c.s).via, ...r.premissas])] }; }
         return null;
       };
       if (q === 'alguns') {
@@ -378,8 +472,8 @@ const Raciocinio = (() => {
       return { certos, gerais };
     }
 
-    return { provar, herdados, regraContrariada, acima };
+    return { provar, herdados, regraContrariada, acima, membros, agentes };
   }
 
-  return { criar, compor, comparacao, tipoDe, quantoDe };
+  return { criar, compor, comparacao, tipoDe, quantoDe, incoativo };
 })();

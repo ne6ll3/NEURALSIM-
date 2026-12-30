@@ -524,7 +524,7 @@ function drawPsiCanvas() {
     // Label raio
     ctx.fillStyle = '#475569';
     ctx.font = `${letra(9)}px JetBrains Mono`;
-    ctx.fillText(r.toFixed(2), Math.min(cx + R * r + 2, W - ctx.measureText('1.00').width - 2), cy - 2);
+    ctx.fillText(String(r), cx + R * r + 2, cy - 2);
   });
 
   // Linhas de quadrante gramatical

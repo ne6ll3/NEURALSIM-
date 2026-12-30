@@ -256,12 +256,16 @@ const Raciocinio = (() => {
       const c = { ...a, s: chave(a.subject), o: a.object ? chave(a.object) : null, rel: fam(a.relation.code) };
       if (c.quantificador && !/^(nenhum|todos|alguns|nem todos)$/.test(c.quantificador)) return NADA;
       if (c.quantificador) return provarQuantidade(c);
-      return decidir(derivar(c));
+      return decidir(derivar(c), c.razao);
     }
 
-    function decidir({ v, gerais }) {
+    // razao: quem pergunta "porquê" quer as premissas, e não o próprio facto repetido
+    function decidir({ v, gerais }, razao = false) {
       const directos = v.filter(d => d.directo);
-      if (directos.length) return resultado(directos[0]);
+      if (directos.length) {
+        const [f] = directos, outras = razao ? v.filter(d => !d.directo && d.polaridade === f.polaridade && !d.premissas.includes(f.premissas.at(-1))) : [];
+        return resultado(outras.sort((d, e) => confianca(e) - confianca(d))[0] || f);
+      }
       // O mais específico vence: o que se sabe do pinguim passa à frente do que se sabe das aves
       const vencidas = [], maisGeral = (d, e) => d.no !== e.no && acima(e.no).has(d.no) && !acima(d.no).has(e.no);
       let ficam = v.filter(d => { const e = [...v, ...gerais].find(e => e.polaridade !== d.polaridade && maisGeral(d, e)); if (e) vencidas.push([d, e]); return !e; });

@@ -140,7 +140,9 @@ const Interprete = (() => {
         continue;
       }
       if (a.adjectivo || (a.adverbio && i < ts.length - 1)) continue;
-      if (maiuscula || a.proprio) continue;
+      // Escrita com minúscula, "guarda" é um nome ou um verbo, e não a cidade da Guarda;
+      // depois de outro nome próprio ("ana silva") é o apelido
+      if (maiuscula || (a.proprio && ((nome.raw === nome.f && Lexico.analisar(nome.f)?.proprio) || (!a.nome && !a.verbos.length)))) continue;
       // "o velho gato": o que parecia o nome era um adjectivo
       if (a.nome && Lexico.analisar(nome.f)?.adjectivo && !nome.trocado) { nome = { ...t, trocado: true }; continue; }
       return false;
@@ -470,6 +472,25 @@ const Interprete = (() => {
   const descrever = as => as.map(a => [a.contexto && a.contexto + ',', a.sujeito?.superficie || 'alguém ou alguma coisa',
     a.negada && !/^ne(m|nhum)/.test(a.sujeito?.superficie || '') ? a.verbo.negacao || 'não' : '', a.verbo.superficie, a.objecto?.superficie, ...a.complementos].filter(Boolean).join(' ')).join('; ');
 
+  // "Um planeta é um corpo celeste que não tem luz própria": o que se diz do corpo
+  // celeste vale para o planeta, e a frase são duas afirmações. Só com "é um ...":
+  // em "tem um cão que ladra" quem ladra é o cão, e em "não é um animal que voa"
+  // não se sabe o que falha.
+  function comRelativa(ts, herdado) {
+    const q = ts.findIndex(t => t.f === 'que');
+    if (q < 3 || PREP.has(ts[q - 1].f)) return null;
+    const antes = ts.slice(0, ts[q - 1].f === ',' ? q - 1 : q), o = oracao(antes, herdado), h = o[0];
+    if (o.length !== 1 || h.lema !== 'ser' || h.neg || h.parcial || h.contexto || h.prep || h.extras.length || h.comparacao || !h.sujeito || !h.objecto) return null;
+    const alvo = nominal(h.objecto), suj = lista(h.sujeito);
+    if (!alvo || alvo.pronome || (alvo.soAdjectivo && !alvo.det) || DEFINIDOS.has(alvo.det) || !suj || suj.tipo === 'ou' || suj.partes.some(p => /^ne/.test(nominal(p).quant || ''))) return null;
+    // "que tem asas e que voa" → "que tem asas e voa"
+    const resto = ts.slice(q + 1).filter((t, i, v) => !(t.f === 'que' && /^(e|mas|,)$/.test(v[i - 1]?.f)));
+    // Depois de "que" tem de vir o verbo: em "que o homem domesticou" quem age é outro
+    if (resto.some(t => t.f === 'que') || !grupoVerbal(resto, 0).length) return null;
+    const r = frase([...h.sujeito, ...resto], null);
+    return r && [o, ...r];
+  }
+
   const QUE = 'Esta frase tem uma parte com "que". Divide-a em duas frases curtas, uma para cada ideia';
 
   function ler(entrada, discurso = []) {
@@ -479,7 +500,8 @@ const Interprete = (() => {
     const saida = { afirmacoes: [], leituras: null, desconhecidas: [], motivo: null, verbo: false };
     let herdado = null;
     for (const f of frases.filter(f => f.length).map(inicial)) {
-      const p = frase(f, herdado || (discurso.ultima ? { ...discurso.ultima, anterior: true } : null));
+      const anterior = herdado || (discurso.ultima ? { ...discurso.ultima, anterior: true } : null);
+      const p = frase(f, anterior) || comRelativa(f, anterior);
       saida.verbo = saida.verbo || f.some(t => formasVerbais(t.f).some(finito));
       if (!p) {
         const novas = f.filter(desconhecida).filter(t => !/^\p{Lu}/u.test(t.raw) || f.indexOf(t) === 0);
@@ -534,8 +556,18 @@ const Interprete = (() => {
     ts = inicial(ts);
     const tirar = re => { const m = ts.map(t => t.f).join(' ').match(re); if (m) ts = ts.slice(m[0].trim().split(' ').length); return !!m; };
     while (tirar(/^(e|mas|então|olá|por favor|,)(?= )/) || tirar(/^(será que|é verdade que|achas que|sabes se|sabes|sabe|diz me|diz-me|podes dizer me|gostava de saber)(?= )/));
+    // As várias maneiras de perguntar a razão passam a uma só: "porque ..."
+    const PORQUE = { f: 'porque', raw: 'porque' }, inicio = ts.map(t => t.f).join(' ');
+    const razao = inicio.match(/^como (?:é que )?(?:tu )?(?:sabes|sabe) que(?= )/) || inicio.match(/^por (?:que|qual) (?:razão|motivo)(?: é que)?(?= )/)
+      || inicio.match(/^por (?:que|quê)(?: é que)?(?= )/);
+    if (razao) {
+      const r = ts.slice(razao[0].split(' ').length);
+      // "Por que cidade passa o rio?" pergunta pela cidade
+      if (!/^por (que|quê)$/.test(razao[0]) || DET.has(r[0].f) || formasVerbais(r[0].f).some(finito) || nominal(r.slice(0, 1))?.pronome || NEG.has(r[0].f) || /^\p{Lu}/u.test(r[0].raw)) ts = [PORQUE, ...r];
+    } else if (/^(porquê|porque)$/.test(ts.at(-1)?.f) && ts.length > 2) ts = [PORQUE, ...ts.slice(0, -1)];
     const INC = { f: 'isto', raw: '?' };
-    const saida = [], juntar = (o, falta, prep) => { for (const x of o) for (const a of afirmacoes(x)) saida.push({ ...a, falta, prepPedida: prep || null, sujeito: falta === 'sujeito' ? null : a.sujeito, objecto: falta === 'objecto' ? null : a.objecto }); };
+    let causa = false;
+    const saida = [], juntar = (o, falta, prep) => { for (const x of o) for (const a of afirmacoes(x)) saida.push({ ...a, falta, razao: causa, prepPedida: prep || null, sujeito: falta === 'sujeito' ? null : a.sujeito, objecto: falta === 'objecto' ? null : a.objecto }); };
     const f = () => ts.map(t => t.f).join(' ');
     let prep = null;
     if (PREP.has(ts[0]?.f) && /^(o )?(que|quê|quem|qual|quais|onde)( |$)/.test(ts.slice(1).map(t => t.f).join(' '))) { prep = ts[0].f; ts = ts.slice(1); }
@@ -548,6 +580,7 @@ const Interprete = (() => {
 
     ts = ts.slice(m[1].split(' ').length); tirar(/^é que(?= )/);
     const circ = /^(quando|como|porque|porquê|por que)$/.test(m[1]), local = m[1] === 'onde';
+    causa = /^por/.test(m[1]);
     if (/^(que|quais|quant)/.test(m[1]) && ts[0] && !formasVerbais(ts[0].f).some(finito)) {  // "Que animal come ..."
       let k = 1; while (k < ts.length && !formasVerbais(ts[k].f).some(finito)) k++;
       if (nominal(ts.slice(0, k))) ts = ts.slice(k);
@@ -567,6 +600,8 @@ const Interprete = (() => {
       if (!resto.length && (eq('1s') || eq('2s')) && !eq('3s'))
         saida.push({ ...afirmacoes({ ...g, sujeito: [{ f: eq('1s') ? 'eu' : 'tu', raw: eq('1s') ? 'eu' : 'tu' }], objecto: null, prep: null, extras: [] })[0], falta: circ ? 'circunstancia' : 'objecto', prepPedida: prep });
     }
+    // "Porque a terra é um planeta?": a afirmação inteira vem a seguir
+    if (causa) { const o = oracao(ts, null).filter(x => !x.omitido && !x.posposto); if (o.length) { saida.length = 0; juntar(o, 'circunstancia'); } }
     // "O que o gato come?"
     if (!saida.length) for (let i = 1; i < ts.length; i++) if (nominal(ts.slice(0, i))) for (const g of grupoVerbal(ts, i)) {
       const c = complementos(ts.slice(g.fim), false);

@@ -438,11 +438,14 @@ const PropositionStore = (() => {
         epistemic: 'pendente', pendingReason: 'hipótese por confirmar', fontes: null });
     }
 
+    // A pessoa disse-o agora por estas palavras: são elas que se repetem, e não as
+    // de uma conclusão ou de uma versão anterior com um erro de escrita
+    const redizer = p => { if (c.superficie) { p.superficie = c.superficie; p.frase = c.frase; p.predicate = c.predicate; p.relationLabel = c.relation.label; } };
     const confirm = (p, motivo) => {
       if (p.source !== 'taught') p.fontes = [fonte];
       p.source = 'taught'; p.verified = true; p.quarantined = false; p.derivedFrom = null; p.regra = null;
       p.state = 'active'; p.deprecatedAt = null; p.supersededBy = null;
-      p.qualidade = qualidade;
+      p.qualidade = qualidade; redizer(p);
       _novaFonte(p, fonte); if (opts.correction) _novaFonte(p, FONTE_REVISAO);
       _setState(p, 'ensinado', motivo);
       _reavaliar(p); _persistProp(p);
@@ -492,6 +495,7 @@ const PropositionStore = (() => {
     // Repetir a mesma frase não é evidência nova: conta o uso, não a confiança.
     // Só uma fonte diferente a faz subir.
     if (_novaFonte(same, fonte)) _reavaliar(same);
+    redizer(same);
     same.fireCount++;
     same.lastUsed = Date.now();
     _persistProp(same);
@@ -858,7 +862,7 @@ const PropositionStore = (() => {
 
   // Responde a uma afirmação lida de uma pergunta (ver Interprete.perguntar)
   function provar(leitura) {
-    const c = _claimDe(leitura, ''), r = _raciocinio().provar(c);
+    const c = { ..._claimDe(leitura, ''), razao: !!leitura.razao }, r = _raciocinio().provar(c);
     if (r.directo) return r;
     const errada = !c.quantificador && (_rejeitada({ ...c, polarity: 1 }) || _rejeitada({ ...c, polarity: -1 }));
     return errada ? { veredicto: -errada.polarity, corrigida: errada, certa: _props.get(errada.supersededBy), premissas: [errada], regras: [], confianca: 0.5 } : r;
@@ -1067,7 +1071,8 @@ const PropositionStore = (() => {
 
   // ── Pergunta → factos que lhe respondem ─────────────────────────────────────
   // Só compara com o que está guardado: não conclui nada de novo.
-  function procurar(q, serve = _usable) {
+  // possiveis: aceita também "pode causar" quando se pergunta o que "causa"
+  function procurar(q, serve = _usable, possiveis = false) {
     const rel = _relacaoDe(q.verbo), IGUAL = ['IS', 'CATEGORY'], familia = c => c === 'CATEGORY' ? 'IS' : c;
     const prep = q.prepPedida || q.verbo.prep, definicao = q.falta === 'sujeito' && rel.code === 'IS';
     const grau = (guardado, pedido) => {              // 2: o mesmo conceito; 1: contém todas as palavras
@@ -1075,16 +1080,19 @@ const PropositionStore = (() => {
       const g = _palavras(guardado), w = _palavras(pedido);
       return w.length > 0 && w.every(x => g.includes(x)) ? 1 : 0;
     };
+    const pode = p => { const v = /^poder (\S+)$/.exec(p.predicate || '')?.[1]; return !!v && !definicao && (v === q.verbo.lema || (!rel.livre && resolveBuiltinOperator(v) === rel.code)); };
     const achados = [];
     for (const p of _props.values()) {
       if (!serve(p) || p.confidence < 0.3) continue;
       const generica = q.falta === 'objecto' && q.verbo.lema === 'fazer' && !IGUAL.includes(p.relation); // "O que faz o coração?"
-      if (!generica && familia(p.relation) !== familia(rel.code) && p.predicate !== q.verbo.lema) continue;
+      if (!generica && familia(p.relation) !== familia(rel.code) && p.predicate !== q.verbo.lema && !(possiveis && pode(p))) continue;
       const objecto = [p.object, p.qualifier].filter(Boolean).join(' de ');
       const tudo = [objecto, ...(p.complementos || [])].join(' ');
       if (q.local ? !/^(em|a|por|de)$/.test(p.preposicao || '') && !(p.complementos || []).some(c => /^(em|n[oa]s?|a[os]*|à)\b/.test(c)) && !p.context
                   : prep && p.preposicao && prep !== p.preposicao) continue;
       if (q.falta === 'circunstancia' && !p.context && !p.complementos?.length) continue;
+      // "no Huambo" não responde a "porquê"
+      if (q.razao && !/(^|[\s,])(porque|pois|por|pel[oa]s?|devido|graças|com|se|quando)\s/i.test([p.context, ...(p.complementos || [])].join(' '))) continue;
       let g;
       if (definicao) {
         const alvo = _pessoa(q.objecto);
@@ -1384,11 +1392,13 @@ const PropResponseBuilder = (() => {
       if (duvida) return desconhecido(`Não sei: o que me ensinaste leva a conclusões opostas. Por um lado, ${razoes(duvida.conflito[0].premissas)}; por outro, ${razoes(duvida.conflito[1].premissas)}.`, duvida.premissas);
       const g = provas.find(([, r]) => r.geral)?.[1].geral;
       if (g) return desconhecido(naoGarante(g), g.premissas);
-      const perto = fechadas.flatMap(q => PropositionStore.procurar(q, ensinada));
+      const perto = fechadas.flatMap(q => { const a = PropositionStore.procurar(q, ensinada); return a.length ? a : PropositionStore.procurar(q, ensinada, true); });
       if (perto.length) return desconhecido('Não sei ao certo. O que me ensinaste é: ' + dizer(perto), perto.slice(0, 3));
     }
     const abertas = leituras.filter(q => !fechadas.includes(q));
-    const achados = abertas.map(q => PropositionStore.procurar(q, ensinada)).filter(a => a.length);
+    let achados = abertas.map(q => PropositionStore.procurar(q, ensinada)).filter(a => a.length);
+    // "O que causa incêndio?": "pode causar" também responde, e a frase mostra que só pode
+    if (!achados.length) achados = abertas.map(q => PropositionStore.procurar(q, ensinada, true)).filter(a => a.length);
     if (achados.length) {
       const props = [...new Set(achados.flat())], p = selectBest(props) || props[0];
       PropositionStore.markUsed(p);
@@ -1399,6 +1409,20 @@ const PropResponseBuilder = (() => {
     // A única resposta pode ser uma afirmação contestada: diz qual é, em vez de "não sei"
     const contestado = abertas.flatMap(contestadas)[0];
     if (contestado) return oposto(contestado);
+    // "Porque ...?": as premissas, se for uma conclusão; senão, de onde veio o facto
+    for (const q of abertas.filter(q => q.razao && q.sujeito)) {
+      const r = PropositionStore.provar(q);
+      if (!r.veredicto) continue;
+      if (r.corrigida || (r.veredicto === 1) === q.negada) return explicarProva({ ...q, negada: false }, r, lang);
+      r.premissas.forEach(PropositionStore.markUsed);
+      return pacote(r.directo ? `Sei-o porque me foi ensinado: "${propToSentence(r.premissas[0], lang).replace(/\.$/, '')}". Não sei a causa.`
+        : `Porque ${razoes(r.premissas)}${regraDita(r)}.`, r);
+    }
+    // "O que causa destruição das casas?": só se sabe o que causa destruição
+    for (const q of abertas.filter(q => q.falta === 'sujeito' && q.objecto && !/^(ser|estar)/.test(q.verbo.lema))) {
+      const geral = q.objecto.texto.match(/^(.+?) d(?:e|[oa]s?) /)?.[1], perto = geral ? PropositionStore.procurar({ ...q, objecto: { ...q.objecto, texto: geral } }, ensinada, true).filter(p => p.object === geral) : [];
+      if (perto.length) return desconhecido(`Não sei ao certo quanto a "${q.objecto.superficie}". O que me ensinaste é: ${dizer(perto)}`, perto.slice(0, 3));
+    }
     // "O que tem o pardal?": nada foi dito do pardal, mas pode seguir-se do que ele é
     for (const q of abertas.filter(q => q.falta === 'objecto' && q.sujeito && !q.local && !q.quantificador)) {
       const h = PropositionStore.herdados(q);

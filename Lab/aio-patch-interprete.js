@@ -87,6 +87,7 @@ const Interprete = (() => {
     let i = 0; const r = { quant: null, particular: false, det: null };
     const juntar = q => { r.quant = r.quant ? r.quant + ' ' + q : q; };
     if (ts[0].f === 'nem' && /^tod[oa]s?$/.test(ts[1]?.f)) { juntar('nem todos'); i = 2; }
+    else if (ts[0].f === 'quase' && /^tod[oa]s$/.test(ts[1]?.f)) { juntar('alguns'); i = 2; }
     else if (/^tod[oa]s?$/.test(ts[0].f) || ts[0].f === 'cada' || ts[0].f === 'qualquer') { juntar('todos'); i = 1; }
     else if (/^nenhu(m|ma)$/.test(ts[0].f)) { juntar('nenhum'); i = 1; }
     else if (/^(algu(m|ns|ma|mas)|muit[oa]s?|pouc[oa]s?|vári[oa]s|cert[oa]s)$/.test(ts[0].f) && ts.length > 1) { juntar('alguns'); i = 1; }
@@ -390,6 +391,18 @@ const Interprete = (() => {
     }
     while (ts.length && (LIGACAO.has(ts[0].f) || ts[0].f === ',')) ts = ts.slice(1);
     if (!ts.length) return null;
+    // "Todas as aves voam, excepto o pinguim": a regra, e o seu contrário para cada excepção
+    const ex = ts.findIndex((t, i) => i > 1 && (/^(excepto|exceto|salvo)$/.test(t.f) || (t.f === 'menos' && ts[i - 1].f === ',')));
+    if (ex > 0) {
+      const regra = oracao(ts.slice(0, ts[ex - 1].f === ',' ? ex - 1 : ex), herdado), fora = lista(ts.slice(ex + 1));
+      if (regra.length !== 1 || !regra[0].sujeito || !fora || nominal(regra[0].sujeito)?.quant === 'alguns') return null;
+      const r = regra[0], nega = !r.neg && nominal(r.sujeito)?.quant !== 'nenhum';
+      return [regra, ...fora.partes.map(p => {
+        const n = nominal(p), pessoa = n.plural || (!n.det && Lexico.singular(p.at(-1).f) !== p.at(-1).f) ? '3p' : '3s';
+        const raw = r.raw.filter(t => !NEG.has(t.f)).map(t => { const v = formasVerbais(t.f).find(finito), f = v && Lexico.conjugar(v.lema, v.tempo, pessoa); return f ? { f, raw: f } : t; });
+        return [{ ...r, sujeito: p, neg: nega ? 'não' : null, raw, nota: 0 }];
+      })];
+    }
     const inteira = oracao(ts, herdado);
     if (inteira.length) return [inteira];
     for (let i = 1; i < ts.length - 1; i++) {

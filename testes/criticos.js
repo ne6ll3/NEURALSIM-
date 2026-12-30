@@ -2,6 +2,7 @@
 // Grupos: integridade, raciocinio, consistencia, persistencia, carga
 const { criarAgente } = require('./lib/adaptador');
 const { tem, factoGuardado } = require('./lib/pontuar');
+const raciocinio = require('./raciocinio');
 const dev = require('./dados/desenvolvimento.json'), guia = require('./dados/guia.json');
 
 const sobre = (fs, s, o) => fs.filter(f => tem(f.sujeito, s) && f.objecto && tem(f.objecto, o));
@@ -131,6 +132,7 @@ const CASOS = [
     for (const f of ['A chuva causa lama.', 'A lama causa quedas.', 'O sal é um mineral.']) await a.ensinar(f);
     await a.inferir();
     const antes = sobre(await a.factos(), 'chuva', 'quedas').filter(activa).length;
+    const unica = sobre(await a.factos(), 'chuva', 'lama')[0].confianca; // nenhuma das versões pesa mais, e ambas menos do que sem oposição
     const r = await a.ensinar('A chuva não causa lama.');
     await a.reabrir(); await a.inferir();
     const fs = await a.factos(), par = sobre(fs, 'chuva', 'lama');
@@ -138,7 +140,7 @@ const CASOS = [
     const outro = (await a.perguntar('O que é o sal?')).texto;
     await a.corrigir('A chuva não causa lama', 'A chuva causa lama');
     const volta = sobre(await a.factos(), 'chuva', 'quedas').filter(activa).length;
-    const ok = antes === 1 && /contradi/i.test(r.texto) && par.length === 2 && par.every(f => f.situacao === 'contestado' && f.confianca === 1) &&
+    const ok = antes === 1 && /contradi/i.test(r.texto) && par.length === 2 && par.every(f => f.situacao === 'contestado' && f.confianca === par[0].confianca && f.confianca < unica) &&
       suspensa && /mineral/.test(outro) && volta === 1;
     return [ok, `${par.length} versões guardadas (${par.map(f => f.situacao)}); dependente suspensa: ${suspensa}; outro tema: "${outro}"; recuperada após esclarecer: ${volta}`];
   })],
@@ -248,6 +250,26 @@ const CASOS = [
     const r1 = (await a.perguntar('Quem é o Pedro?')).texto, r2 = (await a.perguntar('O que tem o gato?')).texto;
     await a.ensinar('O Pedro é professor.'); const n = (await a.factos()).length, c = (await a.ensinar('O gato não tem bigodes.')).texto;
     return [/Pedro.*professor/.test(r1) && /bigodes/.test(r2) && n === 2 && /contradi/i.test(c), `"${r1}" "${r2}"; repetir não duplica: ${n} factos; negar é detectado: ${/contradi/i.test(c)}`];
+  })],
+
+  // ── Acrescentados na fase 3 ──────────────────────────────────────────────
+  ...raciocinio.lotes.map(n => [n, 'raciocinio', () => raciocinio.correrLote(n)]),
+  ['excepcao_retira_conclusao_guardada', 'raciocinio', () => com(async a => {
+    for (const f of ['O kiwi é uma ave.', 'As aves têm penas.', 'O Kako é um kiwi.', 'O Kako é uma ave.']) await a.ensinar(f);
+    await a.inferir(); const antes = sobre(await a.factos(), 'kako', 'penas').filter(activa).length;
+    await a.ensinar('O kiwi não tem penas.'); await a.inferir(); await a.reabrir();
+    const fs = sobre(await a.factos(), 'kako', 'penas'), r = (await a.perguntar('O Kako tem penas?')).texto;
+    return [antes === 1 && !fs.some(f => activa(f) && f.polaridade === 1 && f.situacao === 'inferido') && /^Não:/.test(r) && /kiwi/.test(r), `antes ${antes}; depois: ${fs.map(f => `${f.polaridade} ${f.situacao}`)}; "${r}"`];
+  })],
+  ['confianca_vem_de_fontes_e_nao_do_uso', 'consistencia', () => com(async a => {
+    const c = async () => sobre(await a.factos(), 'sal', 'mineral')[0].confianca, v = [];
+    const importar = fonte => a.lab.noWorker(async source => { await CurriculumImport.run({ source, propositions: [{ subject: 'sal', relation: 'IS', object: 'mineral' }] }, 1); }, fonte);
+    await a.ensinar('O sal é um mineral.'); v.push(await c());
+    for (let i = 0; i < 5; i++) { await a.perguntar('O sal é um mineral?'); await a.ensinar('O sal é um mineral.'); } v.push(await c());
+    await importar(undefined); v.push(await c());             // sem origem indicada, não é prova independente
+    await importar('manual'); v.push(await c()); await importar('manual'); v.push(await c());
+    await a.reabrir(); v.push(await c());
+    return [v[0] === v[1] && v[1] === v[2] && v[3] > v[2] && v[3] === v[4] && v[4] === v[5] && v[5] < 1, `uma vez ${v[0]}; 5 perguntas e 5 repetições ${v[1]}; ficheiro sem origem ${v[2]}; outra fonte ${v[3]}; a mesma outra vez ${v[4]}; ao reabrir ${v[5]}`];
   })],
 ];
 

@@ -32,7 +32,7 @@ const CurriculumImport = (() => {
   // de teachStructured() (validação, conflito, persistência individual).
   // Correcção primeiro, optimização de performance só se vier a ser
   // necessária com volumes que a comprovem.
-  function processEntries(entries, cycle) {
+  function processEntries(entries, cycle, fonte) {
     const report = {
       total:      entries.length,
       accepted:   [],
@@ -47,7 +47,7 @@ const CurriculumImport = (() => {
         continue;
       }
 
-      const result = PropositionStore.teachStructured(entry, { cycle });
+      const result = PropositionStore.teachStructured(entry, { cycle, fonte });
 
       if (result.ok && result.reinforced) {
         report.reinforced.push({ entry, prop: result.prop });
@@ -86,7 +86,8 @@ const CurriculumImport = (() => {
       return { ok: false, reason: shapeCheck.reason };
     }
 
-    const report = processEntries(data.propositions, cycle);
+    // Só um currículo que diz de onde vem conta como fonte independente
+    const report = processEntries(data.propositions, cycle, data.source ? 'currículo: ' + data.source : undefined);
 
     // Inferência transitiva sobre o conjunto recém-importado — mesma
     // lógica que o AutonomousLoop já corre periodicamente, aqui disparada

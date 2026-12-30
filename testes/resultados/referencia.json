@@ -113,28 +113,30 @@
    "excepcao_retira_conclusao_guardada": true,
    "confianca_vem_de_fontes_e_nao_do_uso": true,
    "conversa_do_pedro": true,
+   "excepcao_preservada_e_justificada": true,
+   "situacoes_inventadas": true,
    "pagina_em_varios_ecras": true
   }
  },
  "desempenho": {
-  "arranqueVazioMs": 204,
-  "scriptsKB": 809,
+  "arranqueVazioMs": 247,
+  "scriptsKB": 812,
   "respostaVazio": {
-   "medianaMs": 0.9,
-   "p95Ms": 13.8
+   "medianaMs": 1.4,
+   "p95Ms": 19.8
   },
-  "escrita500FactosMs": 213,
+  "escrita500FactosMs": 278,
   "resposta500Factos": {
-   "medianaMs": 2,
-   "p95Ms": 4.6
+   "medianaMs": 3.8,
+   "p95Ms": 6.5
   },
-  "inferencia500FactosMs": 0.7,
-  "memoriaWorkerMB": 9.4,
-  "arranque500FactosMs": 300,
+  "inferencia500FactosMs": 0.6,
+  "memoriaWorkerMB": 8,
+  "arranque500FactosMs": 276,
   "nosNoTeste": 2000,
   "resposta2000Nos": {
-   "medianaMs": 95.9,
-   "p95Ms": 154.6
+   "medianaMs": 92.8,
+   "p95Ms": 132.1
   }
  }
 }

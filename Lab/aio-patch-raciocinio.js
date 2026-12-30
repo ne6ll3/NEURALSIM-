@@ -278,6 +278,15 @@ const Raciocinio = (() => {
       return g ? { ...NADA, geral: g, premissas: g.premissas } : NADA;
     }
 
+    // O que se diria desta afirmação se só se olhasse para as classes acima: a regra
+    // de que o facto é excepção ("as aves voam", para "os pinguins não voam")
+    function regraContrariada(a, polaridade) {
+      const c = { ...a, s: chave(a.subject), o: a.object ? chave(a.object) : null, rel: fam(a.relation.code) };
+      if (c.quantificador) return null;
+      const { v, gerais } = derivar(c);
+      return [...v, ...gerais].find(d => d.no !== c.s && !d.directo && d.polaridade === -polaridade && d.regra !== 'disjuncao') || null;
+    }
+
     // Os membros conhecidos de uma classe, para contra-exemplos
     function abaixo(s) {
       const vistos = new Set([s]), fila = [s], r = [];
@@ -330,7 +339,7 @@ const Raciocinio = (() => {
       return { certos, gerais };
     }
 
-    return { provar, herdados, acima };
+    return { provar, herdados, regraContrariada, acima };
   }
 
   return { criar, compor, comparacao, tipoDe, quantoDe };

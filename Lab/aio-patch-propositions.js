@@ -867,6 +867,15 @@ const PropositionStore = (() => {
     const errada = !c.quantificador && (_rejeitada({ ...c, polarity: 1 }) || _rejeitada({ ...c, polarity: -1 }));
     return errada ? { veredicto: -errada.polarity, corrigida: errada, certa: _props.get(errada.supersededBy), premissas: [errada], regras: [], confianca: 0.5 } : r;
   }
+  // "não voam" também é excepção a "podem voar"
+  const _contrariada = (c, polaridade) => {
+    const m = _raciocinio(), pode = 'poder ' + c.predicate;
+    return m.regraContrariada(c, polaridade) || (polaridade === -1 && !/^[A-Z_]+$/.test(c.relation.code) ? m.regraContrariada({ ...c, predicate: pode, relation: { code: pode } }, polaridade) : null);
+  };
+  const regraContrariada = (leitura, polaridade) => _contrariada(_claimDe(leitura, ''), polaridade);
+  // A mesma pergunta sobre um facto guardado
+  const excepcaoDe = p => p.relation && !p.parcial && !p.context && !p.quantificador && p.epistemic === 'ensinado'
+    ? _contrariada({ ...p, relation: { code: p.relation } }, p.polarity) : null;
   const herdados = leitura => {
     const h = _raciocinio().herdados(_claimDe(leitura, ''));
     return { ...h, certos: h.certos.filter(({ p }) => !_rejeitada({ ...p, subject: _pessoa(leitura.sujeito), relation: { code: p.relation } })) };
@@ -1245,7 +1254,7 @@ const PropositionStore = (() => {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
     runInference, warmup, stats, all, getActiveConflict, teachStructured,
     deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, find, confirmClaim, pending, migrateLegacy,
-    provar, herdados,
+    provar, herdados, regraContrariada, excepcaoDe,
     markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },
     synonyms: SynonymRegistry, // expõe directamente para /why e diagnóstico
     get size() { return _props.size; },
@@ -1356,6 +1365,8 @@ const PropResponseBuilder = (() => {
   const pacote = (text, r, extra) => ({ text, props: r.premissas.slice(0, 6), confidence: Math.max(0.5, r.confianca || 0), source: r.directo ? 'taught' : 'inferred',
     relation: r.premissas[0]?.relation || null, propId: r.premissas[0]?.id, veredicto: r.veredicto, regras: r.regras, confianca: r.confianca, ...extra });
 
+  const excepcao = d => d ? ` É uma excepção ao que se diz em geral: ${razoes(d.premissas)}.` : '';
+
   function explicarProva(q, r, lang) {
     const sim = (r.veredicto === 1) !== !!q.negada, inicio = sim ? 'Sim' : 'Não';
     r.premissas.forEach(PropositionStore.markUsed);
@@ -1363,17 +1374,24 @@ const PropResponseBuilder = (() => {
       const certa = r.certa && r.certa.epistemic === 'ensinado' ? ' O que está certo: ' + PropResponseBuilder.propToSentence(r.certa, lang) : '';
       return pacote(`${inicio}. Disseste-me que "${citar(r.corrigida)}" estava errado.${certa}`, r);
     }
-    if (r.directo) return pacote(`${inicio}. ${PropResponseBuilder.propToSentence(r.premissas[0], lang)}`, r);
+    if (r.directo) return pacote(`${inicio}. ${PropResponseBuilder.propToSentence(r.premissas[0], lang)}${excepcao(PropositionStore.regraContrariada(q, r.veredicto))}`, r);
     const c = conclusao(q, r.veredicto === 1);
     return pacote(`${inicio}${c ? ': ' + c : ''}, porque ${razoes(r.premissas)}${regraDita(r)}.`, r);
   }
   const naoGarante = g => `Não sei ao certo. Sei que ${razoes(g.premissas)}, mas isso é dito em geral e pode não valer neste caso.`;
   const desconhecido = (text, props = []) => ({ text, props, confidence: 0.5, source: 'none', relation: null, isUnknown: true });
 
+  const varias = rs => rs.some(r => !r) ? null
+    : { ...(rs.find(r => r.isUnknown) || rs[0]), text: [...new Set(rs.map(r => r.text))].join(' '), props: rs.flatMap(r => r.props || []).slice(0, 6) };
+
   // Responde a uma pergunta com o que está guardado. null se não a soube ler.
   function responder(pergunta, lang) {
     const leituras = Interprete.perguntar(pergunta || '');
-    if (leituras.length === 0) return null;
+    if (leituras.length === 0) {
+      // "Os pinguins são aves mas não voam?": uma resposta para cada afirmação
+      const partes = Interprete.repartir(pergunta || '');
+      return partes.length > 1 ? varias(partes.map(p => responder(p, lang))) : null;
+    }
     const dizer = ps => [...new Set(ps.map(p => PropResponseBuilder.propToSentence(p, lang)))].slice(0, 3).join(' ');
     const ensinada = p => p.source === 'taught' && p.state === 'active' && !p.quarantined && p.epistemic === 'ensinado';
     const fechadas = leituras.filter(q => q.falta === null && !q.local && q.sujeito), provas = fechadas.map(q => [q, PropositionStore.provar(q)]);
@@ -1391,7 +1409,12 @@ const PropResponseBuilder = (() => {
       const duvida = provas.find(([, r]) => r.conflito)?.[1];
       if (duvida) return desconhecido(`Não sei: o que me ensinaste leva a conclusões opostas. Por um lado, ${razoes(duvida.conflito[0].premissas)}; por outro, ${razoes(duvida.conflito[1].premissas)}.`, duvida.premissas);
       const g = provas.find(([, r]) => r.geral)?.[1].geral;
-      if (g) return desconhecido(naoGarante(g), g.premissas);
+      if (g) {
+        // "Podem voar?": saber que não voam não prova que não podem, mas é o que mais importa dizer
+        const directa = fechadas.filter(q => q.verbo.modal === 'poder').map(q => ({ ...q, verbo: { ...q.verbo, lema: q.verbo.lema.replace(/^poder /, ''), modal: null } }))
+          .map(q => PropositionStore.provar(q)).find(r => r.directo && r.veredicto === -g.polaridade);
+        return desconhecido(naoGarante(g) + (directa ? ` Também me ensinaste que ${razoes(directa.premissas)}.` : ''), g.premissas);
+      }
       const perto = fechadas.flatMap(q => { const a = PropositionStore.procurar(q, ensinada); return a.length ? a : PropositionStore.procurar(q, ensinada, true); });
       if (perto.length) return desconhecido('Não sei ao certo. O que me ensinaste é: ' + dizer(perto), perto.slice(0, 3));
     }
@@ -1415,9 +1438,12 @@ const PropResponseBuilder = (() => {
       if (!r.veredicto) continue;
       if (r.corrigida || (r.veredicto === 1) === q.negada) return explicarProva({ ...q, negada: false }, r, lang);
       r.premissas.forEach(PropositionStore.markUsed);
-      return pacote(r.directo ? `Sei-o porque me foi ensinado: "${propToSentence(r.premissas[0], lang).replace(/\.$/, '')}". Não sei a causa.`
+      return pacote(r.directo ? `Sei-o porque me foi ensinado: "${propToSentence(r.premissas[0], lang).replace(/\.$/, '')}".${excepcao(PropositionStore.regraContrariada(q, r.veredicto)) || ' Não sei a causa.'}`
         : `Porque ${razoes(r.premissas)}${regraDita(r)}.`, r);
     }
+    // "Porque é que os pinguins não voam, se são aves?": a condição já se sabe, e não muda a pergunta
+    const semSe = abertas.filter(q => q.razao && /^(se|embora)\s/i.test(q.contexto || ''));
+    if (semSe.length) return responder(String(pergunta).replace(/[,\s]+(se|embora)\s.*$/i, '?'), lang);
     // "O que causa destruição das casas?": só se sabe o que causa destruição
     for (const q of abertas.filter(q => q.falta === 'sujeito' && q.objecto && !/^(ser|estar)/.test(q.verbo.lema))) {
       const geral = q.objecto.texto.match(/^(.+?) d(?:e|[oa]s?) /)?.[1], perto = geral ? PropositionStore.procurar({ ...q, objecto: { ...q.objecto, texto: geral } }, ensinada, true).filter(p => p.object === geral) : [];
@@ -1457,7 +1483,7 @@ const PropResponseBuilder = (() => {
       const novas = self._leitura?.desconhecidas || [];
       const nota = novas.length ? ` Guardei "${novas.join('", "')}" tal como escreveste, porque não conheço ${novas.length > 1 ? 'essas palavras' : 'essa palavra'}.` : '';
       const p = self._ensinadas[0];
-      return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang)).join(' ') + nota, props: self._ensinadas,
+      return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang) + excepcao(PropositionStore.excepcaoDe(p))).join(' ') + nota, props: self._ensinadas,
         confidence: Math.max(0.5, p.confidence), confianca: p.confidence, source: p.source, relation: p.relation, propId: p.id };
     }
     if (self._operacao === 'perguntar') {

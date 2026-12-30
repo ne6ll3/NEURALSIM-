@@ -98,6 +98,7 @@ O catálogo está no início de `Lab/aio-patch-raciocinio.js`. Uma relação que
   e o que vale só em parte, no passado ou num contexto. O agente responde "Não sei ao certo" e mostra o que sabe em geral.
 - **Excepções:** o mais específico vence. "O pinguim não voa" passa à frente de "todas as aves voam", também para cada pinguim.
   Uma excepção ensinada depois retira a conclusão já guardada.
+  A resposta diz de que regra é excepção, se essa regra tiver sido ensinada ("as aves voam" ou "as aves podem voar").
 - **Conclusões opostas** sem uma mais específica do que a outra: responde que não sabe e mostra os dois lados.
 - As respostas são calculadas na altura, só a partir de factos ensinados. As conclusões guardadas nunca servem de premissa.
 

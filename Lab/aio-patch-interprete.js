@@ -610,6 +610,12 @@ const Interprete = (() => {
     return saida;
   }
 
+  // Uma pergunta de sim ou não com várias afirmações, dividida numa pergunta para cada
+  function repartir(entrada) {
+    const l = /\?/.test(entrada) ? ler(String(entrada).split('?')[0]) : { afirmacoes: [] };
+    return l.afirmacoes.length > 1 ? l.afirmacoes.map(a => descrever([a]) + '?') : [];
+  }
+
   // "Bombear é impulsionar ou empurrar": só infinitivos, sem artigos. Devolve os verbos.
   function sinonimos(entrada) {
     const f = palavras(entrada).map(t => t.f).filter(f => f !== '.');
@@ -618,5 +624,5 @@ const Interprete = (() => {
     return ligacoes.every(x => x === 'ou' || x === 'e' || x === ',') && verbos.every(v => Lexico.verbo(v).some(x => x.tempo === 'n')) ? verbos : null;
   }
 
-  return { ler, perguntar, sinonimos, referentes, descrever, palavras };
+  return { ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
 })();

@@ -111,28 +111,29 @@
    "frases_novas_3": true,
    "frases_novas_4": true,
    "excepcao_retira_conclusao_guardada": true,
-   "confianca_vem_de_fontes_e_nao_do_uso": true
+   "confianca_vem_de_fontes_e_nao_do_uso": true,
+   "pagina_em_varios_ecras": true
   }
  },
  "desempenho": {
-  "arranqueVazioMs": 185,
-  "scriptsKB": 802,
+  "arranqueVazioMs": 170,
+  "scriptsKB": 803,
   "respostaVazio": {
    "medianaMs": 0.9,
-   "p95Ms": 13.2
+   "p95Ms": 12.8
   },
-  "escrita500FactosMs": 175,
+  "escrita500FactosMs": 202,
   "resposta500Factos": {
-   "medianaMs": 1.3,
-   "p95Ms": 2.5
+   "medianaMs": 2,
+   "p95Ms": 3.1
   },
-  "inferencia500FactosMs": 0.4,
-  "memoriaWorkerMB": 6.9,
-  "arranque500FactosMs": 224,
+  "inferencia500FactosMs": 0.5,
+  "memoriaWorkerMB": 7.4,
+  "arranque500FactosMs": 276,
   "nosNoTeste": 2000,
   "resposta2000Nos": {
-   "medianaMs": 64.4,
-   "p95Ms": 92.2
+   "medianaMs": 67.6,
+   "p95Ms": 91.7
   }
  }
 }

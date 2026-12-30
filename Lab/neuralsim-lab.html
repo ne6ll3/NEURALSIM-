@@ -2,7 +2,7 @@
 <html lang="pt">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <title>NeuralSim Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -60,6 +60,7 @@ html, body {
   color: var(--cyan); letter-spacing: 0.08em;
 }
 .logo span { color: var(--purple); }
+.logo i { font-style: normal; }
 
 .status-pill {
   display: flex; align-items: center; gap: 6px;
@@ -88,13 +89,6 @@ html, body {
 }
 .btn-mem:hover { border-color: var(--green); color: var(--green); }
 #btn-reset:hover { border-color: var(--red); color: var(--red); }
-
-/* No telemóvel os indicadores empurravam os botões para fora do ecrã */
-@media (max-width: 760px) {
-  #header { width: 100vw; gap: 8px; padding: 0 10px; }
-  #header .status-pill:not(:has(.status-dot)), #header-metrics { display: none; }
-  #header .status-pill { margin-right: auto; }
-}
 
 /* ── Left — Chat ──────────────────────────────────────────────────────────── */
 #col-chat {
@@ -405,6 +399,84 @@ html, body {
   font-family: var(--mono); font-size: 11px; color: var(--text3);
   line-height: 2;
 }
+
+/* ── Ecrãs mais pequenos ──────────────────────────────────────────────────────
+   1200 px ou mais: três colunas, como sempre.
+   901 a 1199 px:   conversa à esquerda; mapa e registos um sobre o outro à direita.
+   até 900 px, ou telemóvel deitado: uma secção de cada vez, escolhida em #nav-seccoes. */
+#nav-seccoes { display: none; }
+#col-chat, #col-viz, #col-logs { min-width: 0; min-height: 0; }
+#psi-canvas { max-width: 100%; max-height: calc(100% - 64px); aspect-ratio: 1; min-height: 0; object-fit: contain; }
+
+@media (max-width: 1199px) {
+  #app { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: 48px minmax(0, 1.2fr) minmax(0, 1fr); height: 100dvh; }
+  #col-chat { grid-row: 2 / 4; }
+  #col-logs { border-left: none; border-top: 1px solid var(--border); }
+  /* os mesmos valores estão no painel Métricas */
+  #header-metrics, #header .status-pill:not(:has(.status-dot)) { display: none !important; }
+  #header .status-pill { margin-right: auto; }
+}
+
+@media (max-width: 900px), (max-height: 480px) {
+  :root { --text3: #8494ab; }   /* o cinzento de origem não se lê num ecrã pequeno */
+  #app {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  #header { gap: 6px; padding: 4px 8px; min-height: 52px; }
+  #header .status-pill { min-width: 0; padding: 3px 8px; }
+  #status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .logo { font-size: 13px; letter-spacing: 0; white-space: nowrap; }
+  #btn-reset, .btn-mem { min-height: 44px; padding: 4px 8px; flex: none; }
+
+  #col-chat, #col-viz, #col-logs { grid-row: 2; grid-column: 1; border: none; display: none; }
+  body:not([data-seccao]) #col-chat, [data-seccao=chat] #col-chat,
+  [data-seccao=viz] #col-viz, [data-seccao=logs] #col-logs { display: flex; }
+
+  #nav-seccoes { display: flex; grid-row: 3; background: var(--panel); border-top: 1px solid var(--border); }
+  #nav-seccoes button {
+    flex: 1; min-height: 50px; background: none; border: none; border-top: 2px solid transparent;
+    color: var(--text2); font-family: var(--sans); font-size: 13px; cursor: pointer;
+  }
+  #nav-seccoes button[aria-current=true] { color: var(--cyan); border-top-color: var(--cyan); }
+
+  .mode-tab, .viz-tab, .log-tab { flex: 1; min-height: 44px; padding: 0 4px; font-size: 11px; letter-spacing: 0; display: flex; align-items: center; justify-content: center; }
+  #viz-tabs { padding: 0; }
+  .msg { font-size: 15px; overflow-wrap: anywhere; }
+  .msg-meta, .msg-system, .log-entry, .audit-entry, .belief-card, .act-entry, .bar-label, .source-node-name { font-size: 12px; overflow-wrap: anywhere; }
+  .legend-item .lk, .metric-card .mk, .metric-section h3, .belief-meta, .act-src, .source-bar-label, .source-bar-val { font-size: 11px; }
+  .source-bar-label { width: 84px; } .source-bar-val { width: 40px; }
+  #chat-input-area { padding: 8px; }
+  #chat-input { font-size: 16px; min-height: 46px; min-width: 0; }   /* com menos de 16 px o iPhone amplia a página */
+  #btn-send { min-height: 46px; }
+  #panel-psi { padding: 10px; }
+  #psi-canvas { max-height: calc(100% - 130px); }
+  #psi-legend { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 480px) {
+  .logo i { display: none; }
+  .logo { font-size: 12px; }
+  #btn-reset, .btn-mem { font-size: 10px; padding: 4px 6px; }
+  #header .status-pill { border: none; padding: 3px 2px; }
+}
+
+/* Com o teclado aberto, o espaço fica para a conversa */
+@media (max-width: 900px) and (max-height: 480px) and (orientation: portrait) { #nav-seccoes { display: none; } }
+
+/* Telemóvel deitado: a barra passa para o lado, e o mapa fica junto da legenda */
+@media (max-height: 480px) and (orientation: landscape) {
+  #app { grid-template-columns: 92px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  #header { min-height: 46px; padding: 0 8px; }
+  #col-chat, #col-viz, #col-logs { grid-column: 2; }
+  #nav-seccoes { display: flex; flex-direction: column; grid-row: 2; grid-column: 1; border-top: none; border-right: 1px solid var(--border); }
+  #nav-seccoes button { border-top: none; border-left: 2px solid transparent; min-height: 44px; }
+  #nav-seccoes button[aria-current=true] { border-left-color: var(--cyan); }
+  .mode-tab, .viz-tab, .log-tab { min-height: 38px; }
+  #panel-psi { flex-direction: row; }
+  #psi-canvas { max-height: 100%; max-width: 55%; }
+  #psi-legend { width: auto; flex: 1; }
+}
 </style>
 </head>
 <body>
@@ -412,7 +484,7 @@ html, body {
 
   <!-- Header -->
   <header id="header">
-    <div class="logo">Neural<span>Sim</span> LAB</div>
+    <div class="logo">Neural<span>Sim</span><i> LAB</i></div>
     <div class="status-pill">
       <div class="status-dot" id="status-dot"></div>
       <span id="status-text">a iniciar...</span>
@@ -601,6 +673,12 @@ html, body {
       <div id="log-panel-beliefs" style="display:none"></div>
     </div>
   </div>
+
+  <nav id="nav-seccoes" aria-label="Secções">
+    <button data-seccao="chat" aria-current="true" onclick="showSection('chat')">Conversa</button>
+    <button data-seccao="viz" onclick="showSection('viz')">Mapa</button>
+    <button data-seccao="logs" onclick="showSection('logs')">Registos</button>
+  </nav>
 
 </div><!-- app -->
 

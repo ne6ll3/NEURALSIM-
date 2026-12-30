@@ -24,7 +24,8 @@ Uma nova referência só deve entrar num pull request que mostre o antes e o dep
 | `dados/reservado.json` | 50 perguntas, 10 por categoria | **não usar para afinar**; só mostra totais |
 | `dados/linguagem.json` | 87 frases com a leitura esperada | corre em `npm run unitarios`, sem browser |
 | `dados/raciocinio.json` | 288 perguntas com o veredicto esperado | corre com `criticos.js`; falha com uma só conclusão falsa |
-| `criticos.js` | 35 casos | integridade, raciocínio, consistência, persistência, carregamento |
+| `ecras.js` | a página em 10 ecrãs, de 320 a 1440 px | nada fora da vista, cortado ou tapado; corre com `criticos.js` |
+| `criticos.js` | 36 casos | integridade, raciocínio, consistência, persistência, carregamento |
 | `dados/memoria-antiga.json` | memória gravada pelo Lab anterior à fase 1 | testa a quarentena |
 | `desempenho.js` | tempos e memória | informativo, não bloqueia |
 

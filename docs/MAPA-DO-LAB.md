@@ -74,7 +74,7 @@ Campos novos em cada facto, sem mudar o esquema da base de dados: `preposicao`, 
 
 ### O que o intérprete não lê
 
-Frases com "quem" ou "cujo" no meio, ordens, e verbos que não estejam no léxico. Não resolve o sentido de uma palavra
+Frases com "quem" ou "cujo" no meio, regras com "ou" nas condições, ordens, e verbos que não estejam no léxico. Não resolve o sentido de uma palavra
 com vários significados ("banco"), nem distingue a posse da matéria em "de". Em todos estes casos guarda a frase como foi dita ou não guarda.
 
 ## Como o agente raciocina (Fase 3)
@@ -85,6 +85,7 @@ O catálogo está no início de `Lab/aio-patch-raciocinio.js`. Uma relação que
 |---|---|---|
 | classe | o pardal é uma ave, a ave é um animal → o pardal é um animal | sempre |
 | universal | todos os metais conduzem → o cobre conduz | só com "todos" ou "nenhum" |
+| com condições | todo o corpo celeste que não tem luz própria e tem luas é um planeta; quem tem asas voa | só com todas as condições provadas; se falta uma, a resposta diz qual |
 | herança | a ave tem asas → o pardal tem asas | `ter`, `conter`, `precisar de` e qualidades; pode haver excepções |
 | transitiva | o fogo causa fumo, o fumo causa tosse | `causar`, `fazer parte de`, `conter`, `precisar de`, `permitir`, `ficar em` |
 | comparação | mais alto do que | com a mesma qualidade; também responde "não" ao contrário |

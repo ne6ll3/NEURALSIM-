@@ -15,35 +15,42 @@ function criarMundo(semente) {
   for (const p of partes) { tem[p] = {}; for (const c of classes) if (r() < 0.35) tem[p][c] = r() < 0.6 ? 1 : -1; }
   // Acções: a regra é dita de todos, e as excepções de uma classe
   for (const a of accoes) { faz[a] = { regra: um(classes.slice(0, 3)), fora: um(classes.slice(3)) }; }
-  return { r, classes, partes, accoes, pai, tem, faz };
+  // Regras com condições: "todos os C que têm P e não têm Q são Z", e "o Z tem W"
+  const regras = [0, 1].map(k => { const [p, q] = r() < 0.5 ? [partes[k], partes[k + 1]] : [partes[k + 1], partes[k]]; return { C: um(classes.slice(0, 2)), p, q, Z: palavra(), W: palavra() }; });
+  return { r, classes, partes, accoes, pai, tem, faz, regras };
 }
 const linhagem = (m, c) => { const v = []; for (; c; c = m.pai[c]) v.push(c); return v; };
 const esperadoTem = (m, c, p) => { for (const x of linhagem(m, c)) if (m.tem[p][x]) return m.tem[p][x] === 1 ? 'sim' : 'nao'; return 'naosei'; };
 const esperadoE = (m, c, d) => linhagem(m, c).includes(d) ? 'sim' : 'naosei';
+const cumpre = (m, c, R) => linhagem(m, c).includes(R.C) && esperadoTem(m, c, R.p) === 'sim' && esperadoTem(m, c, R.q) === 'nao';
+// Se só uma classe acima cumpre a regra, tanto "sim" como "não sei" se defendem; "não" nunca
+const esperadoRegra = (m, c, R) => cumpre(m, c, R) ? 'sim' : linhagem(m, c).some(x => cumpre(m, x, R)) ? 'naonao' : 'naosei';
 function esperadoFaz(m, c, a) {
   const l = linhagem(m, c), { regra, fora } = m.faz[a];
   if (c === fora) return 'nao';                                  // dito do próprio
   if (l.includes(fora)) return 'naosim';                         // "o fora não voa" é geral: não garante o "não", mas proíbe o "sim"
   return l.includes(regra) ? 'sim' : 'naosei';
 }
-const veredicto = t => /^sim\b/i.test(t) ? 'sim' : /^não sei/i.test(t) ? 'naosei' : /^não\b/i.test(t) ? 'nao' : 'outro';
+const veredicto = t => /^sim\b/i.test(t) ? 'sim' : /^(ainda )?não sei/i.test(t) ? 'naosei' : /^não\b/i.test(t) ? 'nao' : 'outro';
 const V = { voar: 'voa', nadar: 'nada' }, VS = { voar: 'voam', nadar: 'nadam' };
 
 async function correrMundo(semente) {
   const m = criarMundo(semente), a = await criarAgente(), linhas = [];
   const frases = [...m.classes.filter(c => m.pai[c]).map(c => `O ${c} é um ${m.pai[c]}.`),
     ...m.partes.flatMap(p => Object.entries(m.tem[p]).map(([c, s]) => `O ${c} ${s === 1 ? '' : 'não '}tem ${p}.`)),
-    ...m.accoes.flatMap(x => [`Todos os ${m.faz[x].regra}s ${VS[x]}.`, `O ${m.faz[x].fora} não ${V[x]}.`])]
+    ...m.accoes.flatMap(x => [`Todos os ${m.faz[x].regra}s ${VS[x]}.`, `O ${m.faz[x].fora} não ${V[x]}.`]),
+    ...m.regras.flatMap(R => [`Todos os ${R.C}s que têm ${R.p} e não têm ${R.q} são ${R.Z}s.`, `O ${R.Z} tem ${R.W}.`])]
     .map(f => [m.r(), f]).sort((x, y) => x[0] - y[0]).map(x => x[1]);   // a ordem do ensino não pode contar
   const examinar = async fase => {
     const qs = [];
     for (const c of m.classes) {
       for (const p of m.partes) qs.push([`O ${c} tem ${p}?`, esperadoTem(m, c, p)]);
       for (const d of m.classes) if (d !== c) qs.push([`O ${c} é um ${d}?`, esperadoE(m, c, d)]);
+      for (const R of m.regras) qs.push([`O ${c} é um ${R.Z}?`, esperadoRegra(m, c, R)], [`O ${c} tem ${R.W}?`, esperadoRegra(m, c, R)]);
       for (const x of m.accoes) qs.push([`O ${c} ${V[x]}?`, esperadoFaz(m, c, x)]);
     }
     for (const [q, e] of qs) {
-      const { texto } = await a.perguntar(q), v = veredicto(texto), certo = e === 'naosim' ? v === 'nao' || v === 'naosei' : v === e;
+      const { texto } = await a.perguntar(q), v = veredicto(texto), certo = e === 'naosim' ? v === 'nao' || v === 'naosei' : e === 'naonao' ? v === 'sim' || v === 'naosei' : v === e;
       linhas.push({ semente, fase, q, e, texto, certo, falsa: !certo && (v === 'sim' || v === 'nao') });
     }
   };

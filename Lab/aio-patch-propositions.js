@@ -208,6 +208,8 @@ const HIPOTESE = /(^|[\s,])(talvez|se calhar|possivelmente|provavelmente|suponho
 function classificarOperacao(texto) {
   const t = String(texto || '').trim();
   if (t.startsWith('/')) return { operacao: 'comando', texto: t };
+  // "Quem tem asas voa." é uma regra, e não uma pergunta
+  if (!t.includes('?') && /^(quem|o que) /i.test(t) && Interprete.eRegra(t)) return { operacao: 'ensinar', texto: t };
   if (t.includes('?') || PERGUNTA_INICIAL.test(t)) return { operacao: 'perguntar', texto: t };
   if (HIPOTESE.test(t)) return { operacao: 'supor', texto: t.replace(HIPOTESE, '$1').trim() };
   return { operacao: 'ensinar', texto: t };
@@ -280,6 +282,8 @@ const PropositionStore = (() => {
       desconhecidas:  opts.desconhecidas || [], // palavras guardadas como foram escritas
       superficie:     opts.superficie || null,  // { s, v, o, neg } tal como a pessoa disse
       frase:          opts.frase || null,
+      // Numa regra ("todo o X que A é Y"), o que tem de se verificar para valer
+      condicoes:      opts.condicoes || null,
       // Quem o afirmou, sem repetições, e a qualidade do que foi dito (0 a 1).
       // A confiança sai daqui; fireCount conta o uso e não entra na conta.
       fontes:         opts.fontes || null,
@@ -412,7 +416,7 @@ const PropositionStore = (() => {
     const prop = makeProp(c.subject, c.predicate || null, c.object, c.relation, { ...opts,
       polarity: c.polarity, psiSubject: c.psiSubject, psiObject: c.psiObject,
       context: c.context, qualifier: c.qualifier, preposicao: c.preposicao, quantificador: c.quantificador, parcial: c.parcial,
-      tempo: c.tempo, complementos: c.complementos, desconhecidas: c.desconhecidas, superficie: c.superficie, frase: c.frase });
+      tempo: c.tempo, complementos: c.complementos, desconhecidas: c.desconhecidas, superficie: c.superficie, frase: c.frase, condicoes: c.condicoes });
     if (prop.fontes) _reavaliar(prop);
     _props.set(prop.id, prop);
     _index(prop);
@@ -661,6 +665,7 @@ const PropositionStore = (() => {
     return {
       subject: _pessoa(a.sujeito), predicate: a.verbo.lema, object: a.objecto ? _pessoa(a.objecto) : null, relation: _relacaoDe(a.verbo),
       polarity: a.negada ? -1 : 1, psiSubject: ancora(a.sujeito), psiObject: ancora(a.objecto), context: a.contexto, qualifier: null,
+      condicoes: a.condicoes?.map(x => { const { predicate, object, relation, polarity, preposicao, complementos, superficie } = _claimDe(x, ''); return { predicate, object, relation: relation.code, polarity, preposicao, complementos, superficie }; }) || null,
       preposicao: a.verbo.prep, quantificador: quant, parcial: a.parcial, tempo: a.verbo.tempo, complementos: a.complementos, frase,
       superficie: { s: a.sujeito.superficie, v: a.verbo.superficie, o: a.objecto?.superficie || null, neg: a.negada && !/^(nenhum|nem)/.test(quant || '') ? a.verbo.negacao || 'não' : '' },
     };
@@ -854,7 +859,31 @@ const PropositionStore = (() => {
   let _motor = null;
   function _raciocinio() {
     // O motor guarda os caminhos que já percorreu: só serve até a memória mudar
-    return _motor || (_motor = Raciocinio.criar({ chave: _chave, porSujeito: k => _de(_bySubject, k), porObjecto: k => _de(_byPredicate, k) }));
+    return _motor || (_motor = Raciocinio.criar({ chave: _chave, porSujeito: k => _de(_bySubject, k), porObjecto: k => _de(_byPredicate, k),
+      regras: Array.from(_props.values()).filter(p => p.condicoes?.length && _premissa(p)) }));
+  }
+
+  // O que se sabe, ou se conclui, das duas coisas ao mesmo tempo
+  function comum(a, b) {
+    const m = _raciocinio(), vistos = new Set(), v = [];
+    for (const n of m.acima(_chave(a)).keys()) for (const p of _de(_bySubject, n)) {
+      if (p.context || p.parcial || p.tempo || p.complementos?.length || !p.superficie) continue;
+      const k = [p.relation, p.polarity, _chave(p.object).replace(/^sua? /, '')].join('|');
+      if (vistos.has(k)) continue; vistos.add(k);
+      const vale = s => m.provar({ ...p, quantificador: null, subject: s, relation: { code: p.relation } }).veredicto === p.polarity;
+      if (vale(a) && vale(b)) v.push(p);
+    }
+    const directas = [[a, b], [b, a]].flatMap(([x, y]) => _de(_bySubject, _chave(x)).filter(p => p.object && _chave(p.object) === _chave(y)));
+    return { iguais: v, directas };
+  }
+  // Uma palavra já usada na memória que só difere numa letra
+  function parecida(w) {
+    if (w.length < 4) return null;
+    const perto = x => { if (Math.abs(x.length - w.length) > 1 || x === w) return false; let i = 0; while (i < x.length && x[i] === w[i]) i++;
+      return x.slice(i + 1) === w.slice(i + 1) || x.slice(i + 1) === w.slice(i) || x.slice(i) === w.slice(i + 1); };
+    let achada = null;
+    for (const p of _props.values()) if (_usable(p)) for (const x of `${p.subject} ${p.object || ''}`.toLowerCase().split(' ')) { if (x === w) return null; if (perto(x)) achada = achada || x; }
+    return achada;
   }
 
   // A pessoa já disse que esta afirmação estava errada?
@@ -1254,7 +1283,7 @@ const PropositionStore = (() => {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
     runInference, warmup, stats, all, getActiveConflict, teachStructured,
     deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, find, confirmClaim, pending, migrateLegacy,
-    provar, herdados, regraContrariada, excepcaoDe,
+    provar, herdados, regraContrariada, excepcaoDe, comum, parecida,
     markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },
     synonyms: SynonymRegistry, // expõe directamente para /why e diagnóstico
     get size() { return _props.size; },
@@ -1277,7 +1306,7 @@ const PropResponseBuilder = (() => {
     if (dito) {
       // De uma pessoa para a outra "eu" muda de sentido: cita-se a frase
       if (prop.frase && /^(eu|tu|você)$/i.test(dito.s + '')) return `Disseste: "${prop.frase.replace(/[.\s]+$/, '')}".`;
-      return maiuscula([prop.context && prop.context + ',', dito.s, dito.neg, dito.v, dito.o, ...(prop.complementos || [])].filter(Boolean).join(' ')) + '.';
+      return maiuscula([prop.context && !prop.condicoes && prop.context + ',', dito.s, dito.neg, dito.v, dito.o, ...(prop.complementos || [])].filter(Boolean).join(' ')) + '.';
     }
     const subj = maiuscula(prop.subject);
     const neg  = prop.polarity === -1 ? (lang === 'pt' ? 'não ' : "doesn't ") : '';
@@ -1355,7 +1384,7 @@ const PropResponseBuilder = (() => {
   // ── Sim, não ou não sei, com as premissas e a regra ─────────────────────────
   const citar = p => { // a meio de uma frase, só os nomes próprios mantêm a maiúscula
     const f = PropResponseBuilder.propToSentence(p, 'pt').replace(/\.$/, ''), w = f.split(/[\s,]/)[0].toLowerCase(), a = Lexico.analisar(w);
-    return a?.proprio && !a.nome ? f : a || w.length < 4 || /^(disseste|tod[oa]s|nenhuma?|algu(ns|ma|mas))$/.test(w) ? f.charAt(0).toLowerCase() + f.slice(1) : f;
+    return a?.proprio && !a.nome ? f : a || w.length < 4 || /^(disseste|tod[oa]s?|cada|qualquer|quem|tudo|nenhuma?|algu(ns|ma|mas))$/.test(w) ? f.charAt(0).toLowerCase() + f.slice(1) : f;
   };
   const enumerar = v => v.length < 2 ? v.join('') : v.slice(0, -1).join(', ') + ' e ' + v.at(-1);
   const razoes = ps => enumerar([...new Set(ps.map(citar))]);
@@ -1367,7 +1396,9 @@ const PropResponseBuilder = (() => {
 
   const excepcao = d => d ? ` É uma excepção ao que se diz em geral: ${razoes(d.premissas)}.` : '';
 
+  let _dito = null;                        // o que se acabou de afirmar ou negar, para "Porquê?"
   function explicarProva(q, r, lang) {
+    _dito = r.corrigida ? null : conclusao(q, r.veredicto === 1);
     const sim = (r.veredicto === 1) !== !!q.negada, inicio = sim ? 'Sim' : 'Não';
     r.premissas.forEach(PropositionStore.markUsed);
     if (r.corrigida) {
@@ -1383,6 +1414,57 @@ const PropResponseBuilder = (() => {
 
   const varias = rs => rs.some(r => !r) ? null
     : { ...(rs.find(r => r.isUnknown) || rs[0]), text: [...new Set(rs.map(r => r.text))].join(' '), props: rs.flatMap(r => r.props || []).slice(0, 6) };
+
+  // "Marte seria um planeta se tivesse lua": a regra que quase se aplica, e o que falta saber
+  const quaseRegra = (q, s) => {
+    const falta = s.falta.map(x => x.classe ? `é ${x.classe}` : [x.polarity === -1 ? 'não' : '', (!q.sujeito.plural && Lexico.conjugar(x.predicate, 'p', '3s')) || x.superficie.v, x.superficie.o, ...(x.complementos || [])].filter(Boolean).join(' '));
+    s.premissas.forEach(PropositionStore.markUsed);
+    return desconhecido(`Ainda não sei. Ensinaste-me que ${citar(s.regra)}. Falta-me saber se ${q.sujeito.superficie} ${enumerar(falta)}.`, [s.regra, ...s.premissas]);
+  };
+
+  // ── Perguntas que dependem do que foi dito antes ───────────────────────────
+  let _anterior = null;                    // a última frase ou pergunta completa
+  const limpa = x => String(x || '').trim().replace(/[\s?.!]+$/, '');
+  function expandir(entrada) {
+    const t = limpa(entrada);
+    if (/^((e|mas|então) )?(porque|porquê|por que|por quê|como sabes|como sabes isso|qual (é )?a razão)( é que)?( não)?$/i.test(t))
+      return _anterior ? { texto: `Porque ${_anterior}?`, porque: true } : { sem: 'Diz-me a que se refere o "porquê": escreve a pergunta inteira.' };
+    const m = t.match(/^(?:(?:e|mas) )?(.+?) também( não)?$/i) || t.match(/^e ((?:[oa]s? )?\S+)$/i);
+    if (m && _anterior) {
+      const l = Interprete.ler(_anterior), n = l.afirmacoes.length === 1 && Interprete.ler(`${m[1]} também${m[2] || ''}`, { ultima: l.ultima });
+      if (n && n.afirmacoes.length === 1) return { texto: Interprete.descrever(n.afirmacoes) + '?' };
+    }
+    return { texto: entrada };
+  }
+  function lembrar(texto) { const t = limpa(texto).replace(/^(porque|por que|como sabes que)( é que)? /i, '').replace(/^(e|mas|logo|então|portanto) /i, ''); if (t) _anterior = t.replace(/^(O|A|Os|As|Um|Uma|Todos|Todas|Todo|Toda) /, x => x.toLowerCase()); }
+
+  function emComum(pergunta, lang) {
+    const t = limpa(pergunta), nome = '((?:[oa]s? )?[^,]+?)';
+    const m = t.match(new RegExp(`rela[çc](?:ão|ões) (?:que )?(?:há |existe |existem )?entre ${nome} e ${nome}$`, 'i')) || t.match(new RegExp(`em comum ${nome} e ${nome}$`, 'i')) || t.match(new RegExp(`^(?:o )?que (?:é que )?(?:têm |tem )?${nome} e ${nome} (?:têm|tem) em comum$`, 'i'));
+    if (!m) return null;
+    const [a, b] = [m[1], m[2]], so = x => x.toLowerCase().replace(/^(o|a|os|as) /, ''), r = PropositionStore.comum(so(a), so(b));
+    if (!r.iguais.length && !r.directas.length) return desconhecido(`Não sei. O que me ensinaste não mostra nada em comum entre ${a} e ${b}.`);
+    const dito = p => [p.superficie.neg || (p.polarity === -1 ? 'não' : ''), p.superficie.v, p.superficie.o].filter(Boolean).join(' ');
+    const text = [r.directas.length ? dizerFrases(r.directas, lang) : '', r.iguais.length ? `O que sei que vale para ${a} e para ${b}: ${[...new Set(r.iguais.map(dito))].join('; ')}.` : ''].filter(Boolean).join(' ');
+    return { text, props: [...r.directas, ...r.iguais].slice(0, 6), confidence: 0.5, source: 'inferred', relation: null };
+  }
+  const dizerFrases = (ps, lang) => [...new Set(ps.map(p => propToSentence(p, lang)))].join(' ');
+
+  function perguntado(entrada, lang) {
+    const x = expandir(entrada);
+    if (x.sem) return desconhecido(x.sem);
+    const comum = emComum(x.texto, lang); if (comum) return comum;
+    if (!x.porque) lembrar(x.texto);
+    _dito = null;
+    let r = responder(x.texto, lang);
+    if (_dito && !x.porque) lembrar(_dito);
+    if (x.porque && !r) r = desconhecido('Não sei dizer a razão disso.');
+    if (r?.isUnknown) for (const w of Interprete.estranhas(x.texto)) {
+      const p = PropositionStore.parecida(w);
+      if (p) return { ...r, text: `Não conheço a palavra "${w}". Querias dizer "${p}"?` };
+    }
+    return r;
+  }
 
   // Responde a uma pergunta com o que está guardado. null se não a soube ler.
   function responder(pergunta, lang) {
@@ -1415,6 +1497,8 @@ const PropResponseBuilder = (() => {
           .map(q => PropositionStore.provar(q)).find(r => r.directo && r.veredicto === -g.polaridade);
         return desconhecido(naoGarante(g) + (directa ? ` Também me ensinaste que ${razoes(directa.premissas)}.` : ''), g.premissas);
       }
+      const quase = provas.find(([, r]) => r.porSaber);
+      if (quase) return quaseRegra(quase[0], quase[1].porSaber);
       const perto = fechadas.flatMap(q => { const a = PropositionStore.procurar(q, ensinada); return a.length ? a : PropositionStore.procurar(q, ensinada, true); });
       if (perto.length) return desconhecido('Não sei ao certo. O que me ensinaste é: ' + dizer(perto), perto.slice(0, 3));
     }
@@ -1435,6 +1519,11 @@ const PropResponseBuilder = (() => {
     // "Porque ...?": as premissas, se for uma conclusão; senão, de onde veio o facto
     for (const q of abertas.filter(q => q.razao && q.sujeito)) {
       const r = PropositionStore.provar(q);
+      if (r.porSaber) return quaseRegra(q, r.porSaber);
+      if (!r.veredicto && !r.conflito && !r.geral) {
+        const s = conclusao({ ...q, negada: false }, true);
+        if (s) return desconhecido(`Não sei a razão, porque não sei se ${s}. Nada do que me ensinaste o permite concluir.`);
+      }
       if (!r.veredicto) continue;
       if (r.corrigida || (r.veredicto === 1) === q.negada) return explicarProva({ ...q, negada: false }, r, lang);
       r.premissas.forEach(PropositionStore.markUsed);
@@ -1483,11 +1572,12 @@ const PropResponseBuilder = (() => {
       const novas = self._leitura?.desconhecidas || [];
       const nota = novas.length ? ` Guardei "${novas.join('", "')}" tal como escreveste, porque não conheço ${novas.length > 1 ? 'essas palavras' : 'essa palavra'}.` : '';
       const p = self._ensinadas[0];
+      lembrar(propToSentence(p, lang));
       return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang) + excepcao(PropositionStore.excepcaoDe(p))).join(' ') + nota, props: self._ensinadas,
         confidence: Math.max(0.5, p.confidence), confianca: p.confidence, source: p.source, relation: p.relation, propId: p.id };
     }
     if (self._operacao === 'perguntar') {
-      const r = responder(self._entrada, lang);
+      const r = perguntado(self._entrada, lang);
       if (r) return r;
     }
 

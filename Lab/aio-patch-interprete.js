@@ -55,6 +55,12 @@ const Interprete = (() => {
       else if (clitico && !Lexico.analisar(f) && formasVerbais(clitico[1]).length) v.push({ f: clitico[1], raw: raw.slice(0, clitico[1].length), clitico: clitico[2], junto1: raw });
       else v.push({ f, raw });
     }
+    for (let i = 0; i + 2 < v.length; i++) if (v[i + 1].f === 'ou') {
+      const [a, , b] = v.slice(i, i + 3), junto = v.slice(i, i + 3).map(t => t.raw).join(' ');
+      // "uma ou mais luas": pelo menos uma; "lua ou luas": é o mesmo nome
+      if (/^uma?$/.test(a.f) && /^(mais|vári[oa]s)$/.test(b.f)) v.splice(i, 3, { f: a.f + 's', raw: junto });
+      else if (a.f !== b.f && Lexico.singular(b.f) === a.f) v.splice(i, 3, { f: a.f, raw: junto, unido: true });
+    }
     return v;
   }
 
@@ -304,7 +310,7 @@ const Interprete = (() => {
     if (fim && herdado) {
       const n = fim[1].split(' ').length, suj = ts.slice(0, n);
       if (nominal(suj)) {
-        const h = herdado, novo = { ...h, sujeito: suj, neg: fim[2] === 'não' ? 'não' : null, omitido: null };
+        const h = herdado, novo = { ...h, sujeito: suj, neg: fim[2] === 'também' ? h.neg : fim[2] === 'não' ? 'não' : null, omitido: null };
         // "Nem todo o fenómeno é fogo, a luz também o é": a luz é dada como
         // exemplo de outro fenómeno, e não de outro fogo.
         const q = nominal(h.sujeito);
@@ -432,7 +438,7 @@ const Interprete = (() => {
   function conceito(ts) {
     const n = nominal(ts);
     if (!n) return { texto: texto(ts).toLowerCase(), superficie: texto(ts), genero: null, conjunto: true };
-    return { texto: texto(n.nucleo).toLowerCase(), superficie: texto(ts), pronome: n.pronome || null, quant: n.quant, genero: n.genero,
+    return { texto: texto(n.nucleo.map(t => t.unido ? { ...t, raw: t.f } : t)).toLowerCase(), superficie: texto(ts), pronome: n.pronome || null, quant: n.quant, genero: n.genero,
       plural: n.plural, definido: DEFINIDOS.has(n.det), soAdjectivo: !!n.soAdjectivo };
   }
 
@@ -444,7 +450,7 @@ const Interprete = (() => {
       superficie: texto(o.raw.filter(t => !NEG.has(t.f))), negacao: o.neg,
     };
     const suj = o.sujeito ? lista(o.sujeito) : null, obj = o.objecto ? lista(o.objecto, o.prep) : null;
-    const nomes = p => p.every(x => { const n = nominal(x), a = Lexico.analisar(x.at(-1).f); return n && (n.det || !a?.adjectivo); });
+    const nomes = p => p.every(x => { const n = nominal(x), a = Lexico.analisar(x.at(-1).f); return n && (n.det || !a?.adjectivo || (x.length > 1 && Lexico.analisar(x[0].f)?.nome)); });
     // Só se reparte o que é verdade para cada um. "O azul e o amarelo fazem verde" não é.
     const reparteS = suj?.partes.length > 1 && suj.tipo === 'e' && (base || o.lema === 'ter') && !(o.objecto && RECIPROCOS.test(texto(o.objecto).toLowerCase()));
     const reparteO = obj?.partes.length > 1 && obj.tipo === 'e' && (!o.neg || o.objecto.some(t => t.nem)) && !o.prep && (o.objecto.some(t => t.nem) || nomes(obj.partes) && (base || /^(ter|conter|possuir|causar|produzir|provocar|comer|beber)$/.test(o.lema)));
@@ -462,7 +468,7 @@ const Interprete = (() => {
       }
       const prepO = o.prep && b ? texto([{ f: o.prep, raw: o.prep, junto: juncao(o.prep, b[0]) }, ...b]) : O?.superficie;
       v.push({ sujeito: S, verbo: V, objecto: O && { ...O, superficie: prepO }, negada: neg, quantificador: quant && (o.parcial || quant) || o.parcial || null,
-        parcial: PARTE.has(quant) || !!o.parcial, complementos: (o.extras || []).map(texto), contexto: o.contexto || null, omitido: !!o.omitido });
+        parcial: PARTE.has(quant) || !!o.parcial, complementos: (o.extras || []).map(texto).filter(x => !/^(também|realmente|mesmo)$/i.test(x)), contexto: o.contexto || null, omitido: !!o.omitido });
     }
     return v;
   }
@@ -491,6 +497,34 @@ const Interprete = (() => {
     return r && [o, ...r];
   }
 
+  // Uma regra com condições: "Todo o X que A e B é Y", "Quem A, B". Devolve as
+  // afirmações da conclusão, cada uma com as suas condições, ou null.
+  function regra(ts) {
+    const f = ts.map(t => t.f).join(' ');
+    let classe = null, i;
+    if (/^(quem|o que|tudo o que|tudo que) /.test(f)) i = f.match(/^(quem|o que|tudo o que|tudo que) /)[0].trim().split(' ').length;
+    else {
+      const q = ts.findIndex(t => t.f === 'que');
+      if (q < 2 || !/^(tod[oa]s?|qualquer|cada|uma?)$/.test(ts[0].f)) return null;
+      const n = nominal(ts.slice(0, q)); if (!n || n.pronome || n.particular || (n.quant && n.quant !== 'todos')) return null;
+      classe = conceito(ts.slice(0, q)); i = q + 1;
+    }
+    const plural = classe && ts[0].f.endsWith('s'), X = plural ? [{ f: 'os', raw: 'os' }, { f: 'x', raw: 'X' }] : [{ f: 'o', raw: 'o' }, { f: 'x', raw: 'X' }];
+    const resto = ts.slice(i).filter((t, k, v) => !(t.f === 'que' && /^(e|mas|,)$/.test(v[k - 1]?.f)));
+    if (resto.some(t => /^(que|quem|se)$/.test(t.f)) || !grupoVerbal(resto, 0).length) return null;
+    const ler1 = p => { const l = p && p.every(o => o.length === 1) ? p.flatMap(o => afirmacoes(o[0])) : []; return l.length && l.every(a => a.sujeito?.texto === 'x' && !PARTICULARES.has(a.objecto?.texto.split(' ')[0]) && !a.parcial && !a.contexto && !a.verbo.tempo && !/ ou /.test(a.objecto?.texto || '')) ? l : null; };
+    const achadas = [];
+    for (let k = 1; k < resto.length; k++) {
+      if (/^(e|ou|nem|mas)$/.test(resto[k - 1].f) || NEG.has(resto[k - 1].f) || !grupoVerbal(resto, k).length) continue;
+      const condicoes = ler1(frase([...X, ...resto.slice(0, resto[k - 1].f === ',' ? k - 1 : k)], null)); if (!condicoes) continue;
+      const conclusao = ler1(frase([...X, ...resto.slice(k)], null)); if (!conclusao) continue;
+      achadas.push(conclusao.map(a => ({ ...a, condicoes, quantificador: 'todos', contexto: texto(ts.slice(classe ? i - 1 : 0, i + k)).replace(/,$/, ''),
+        sujeito: { ...(classe || { texto: 'tudo', genero: null }), pronome: null, conjunto: true, superficie: texto(ts.slice(0, ts.length - (resto.length - k))).replace(/,$/, '') } })));
+    }
+    return achadas.length === 1 ? achadas[0] : null;
+  }
+  const eRegra = entrada => !!regra(inicial(palavras(entrada).filter(t => !/^[.!()]$/.test(t.f))));
+
   const QUE = 'Esta frase tem uma parte com "que". Divide-a em duas frases curtas, uma para cada ideia';
 
   function ler(entrada, discurso = []) {
@@ -500,8 +534,11 @@ const Interprete = (() => {
     const saida = { afirmacoes: [], leituras: null, desconhecidas: [], motivo: null, verbo: false };
     let herdado = null;
     for (const f of frases.filter(f => f.length).map(inicial)) {
-      const anterior = herdado || (discurso.ultima ? { ...discurso.ultima, anterior: true } : null);
-      const p = frase(f, anterior) || comRelativa(f, anterior);
+      const condicional = regra(f);
+      if (condicional) { saida.verbo = true; saida.afirmacoes.push(...condicional); saida.desconhecidas.push(...f.filter(desconhecida).map(t => t.raw)); continue; }
+      // "Mas também pode conter uma lua": continua a falar do mesmo
+      const anterior = herdado || (discurso.ultima ? { ...discurso.ultima, anterior: !/^((mas|e) )?também /.test(f.map(t => t.f).join(' ')) } : null);
+      const p = frase(anterior && !anterior.anterior ? f.filter((t, i) => t.f !== 'também' || i > 1) : f, anterior) || comRelativa(f, anterior);
       saida.verbo = saida.verbo || f.some(t => formasVerbais(t.f).some(finito));
       if (!p) {
         const novas = f.filter(desconhecida).filter(t => !/^\p{Lu}/u.test(t.raw) || f.indexOf(t) === 0);
@@ -555,7 +592,9 @@ const Interprete = (() => {
     let ts = palavras(String(entrada).split('?')[0]).filter(t => !/^[.,;:!?()]$/.test(t.f) || t.f === ',');
     ts = inicial(ts);
     const tirar = re => { const m = ts.map(t => t.f).join(' ').match(re); if (m) ts = ts.slice(m[0].trim().split(' ').length); return !!m; };
-    while (tirar(/^(e|mas|então|olá|por favor|,)(?= )/) || tirar(/^(será que|é verdade que|achas que|sabes se|sabes|sabe|diz me|diz-me|podes dizer me|gostava de saber)(?= )/));
+    while (tirar(/^(e|mas|então|logo|portanto|assim|olá|por favor|,)(?= )/) || tirar(/^(será que|é verdade que|achas que|sabes se|sabes|sabe|diz me|diz-me|podes dizer me|gostava de saber)(?= )/));
+    // "Deveria ser um planeta?" pergunta se se conclui que é
+    ts = ts.flatMap((t, i, v) => /^(deve|deveria|devia|deverá)$/.test(t.f) && v[i + 1]?.f === 'ser' ? [{ f: 'é', raw: 'é' }] : t.f === 'ser' && /^(deve|deveria|devia|deverá)$/.test(v[i - 1]?.f) ? [] : [t]);
     // As várias maneiras de perguntar a razão passam a uma só: "porque ..."
     const PORQUE = { f: 'porque', raw: 'porque' }, inicio = ts.map(t => t.f).join(' ');
     const razao = inicio.match(/^como (?:é que )?(?:tu )?(?:sabes|sabe) que(?= )/) || inicio.match(/^por (?:que|qual) (?:razão|motivo)(?: é que)?(?= )/)
@@ -624,5 +663,8 @@ const Interprete = (() => {
     return ligacoes.every(x => x === 'ou' || x === 'e' || x === ',') && verbos.every(v => Lexico.verbo(v).some(x => x.tempo === 'n')) ? verbos : null;
   }
 
-  return { ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
+  // Palavras que o léxico não conhece, para sugerir a que se queria escrever
+  const estranhas = entrada => palavras(entrada).filter(desconhecida).map(t => t.f);
+
+  return { eRegra, estranhas, ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
 })();

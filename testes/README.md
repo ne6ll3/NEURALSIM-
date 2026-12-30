@@ -15,6 +15,9 @@ npm run ablacao       # desliga um patch de cada vez
 `--repetir=3 --gravar-referencia` grava uma nova referência, e só se as três rondas derem o mesmo resultado.
 Uma nova referência só deve entrar num pull request que mostre o antes e o depois.
 
+Depois de mudar um ficheiro em `Lab/`, corre `npm run versao`: a página pede os ficheiros com essa versão, para o browser não juntar novos com antigos.
+O teste unitário falha se for esquecido.
+
 ## O que é medido
 
 | Conjunto | Conteúdo | Para que serve |
@@ -24,10 +27,10 @@ Uma nova referência só deve entrar num pull request que mostre o antes e o dep
 | `dados/reservado.json` | 50 perguntas, 10 por categoria | **não usar para afinar**; só mostra totais |
 | `dados/linguagem.json` | 101 frases com a leitura esperada | corre em `npm run unitarios`, sem browser |
 | `dados/raciocinio.json` | 288 perguntas com o veredicto esperado | corre com `criticos.js`; falha com uma só conclusão falsa |
-| `dados/conversa-pedro.json` | 35 linhas: a conversa do Pedro no telemóvel e perguntas próximas | corre com `criticos.js`; as falhas desse dia não podem voltar |
-| `inventado.js` | classes, nomes e excepções inventados ao acaso, com a resposta certa calculada fora do Lab | 3 mundos correm com `criticos.js`; `node inventado.js 1 40` corre mais |
+| `dados/conversa-pedro.json` e `conversa-pedro-2.json` | 35 linhas cada: as conversas do Pedro no telemóvel e perguntas próximas | corre com `criticos.js`; as falhas desse dia não podem voltar |
+| `inventado.js` | classes, regras com condições e excepções inventadas ao acaso, com a resposta certa calculada fora do Lab | 3 mundos correm com `criticos.js`; `node inventado.js 1 40` corre mais |
 | `ecras.js` | a página em 10 ecrãs, de 320 a 1440 px | nada fora da vista, cortado ou tapado; corre com `criticos.js` |
-| `criticos.js` | 39 casos | integridade, raciocínio, consistência, persistência, carregamento |
+| `criticos.js` | 41 casos | integridade, raciocínio, consistência, persistência, carregamento |
 | `dados/memoria-antiga.json` | memória gravada pelo Lab anterior à fase 1 | testa a quarentena |
 | `desempenho.js` | tempos e memória | informativo, não bloqueia |
 

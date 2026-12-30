@@ -17,6 +17,8 @@ const CATALOGO = {
   identidade:   { nome: 'identidade', forca: 1 },
   // Todos os B fazem X, A é B → A faz X. Só com "todos" ou "nenhum".
   universal:    { nome: 'regra universal', forca: 1 },
+  // Todo o B que tem X é Y, A é B e tem X → A é Y. Todas as condições têm de estar provadas.
+  condicional:  { nome: 'regra com condições', forca: 1 },
   // B tem X, A é B → A tem X, salvo se houver uma excepção mais específica
   heranca:      { nome: 'herança', forca: 0.8, excepcoes: true },
   // A r B, B r C → A r C
@@ -111,8 +113,27 @@ const Raciocinio = (() => {
   }
 
   // memoria: { chave, porSujeito(chave), porObjecto(chave) } só com factos ensinados e utilizáveis
-  function criar({ chave, porSujeito, porObjecto }) {
-    const _sobe = new Map();
+  // regras: os factos que só valem com condições ("todo o X que A é Y")
+  function criar({ chave, porSujeito, porObjecto, regras = [] }) {
+    const _sobe = new Map(), emCurso = new Set();
+
+    // As condições da regra verificam-se em s? Devolve as premissas, ou o que falta saber.
+    function satisfaz(s, R) {
+      const k = s + '|' + R.id;
+      if (emCurso.has(k)) return { ok: false, falta: null };
+      emCurso.add(k);
+      try {
+        const classe = R.subject === 'tudo' ? null : chave(R.subject), premissas = [], falta = [];
+        if (classe) { const no = acima(s).get(classe); if (no) premissas.push(...no.via); else falta.push({ classe: R.subject }); }
+        for (const x of R.condicoes) {
+          const r = decidir(derivar({ ...x, s, o: x.object ? chave(x.object) : null, rel: fam(x.relation) }));
+          if (r.veredicto === x.polarity) premissas.push(...r.premissas);
+          else if (r.veredicto) return { ok: false, falta: null };   // sabe-se que não se verifica
+          else falta.push(x);
+        }
+        return { ok: !falta.length, falta, premissas: [...new Set(premissas)] };
+      } finally { emCurso.delete(k); }
+    }
 
     // "É médico" e "é azul" têm a mesma forma. Só conta como classe se houver sinal
     // disso no que foi ensinado, e nunca se for dado como cor, estado ou outra qualidade.
@@ -147,6 +168,13 @@ const Raciocinio = (() => {
         }
         if (degraus === 0) for (const p of porObjecto(n))
           if (p.polarity === 1 && geral(p) && chave(p.object) === n && tipoDe(p, chave) === 'identidade') visitar(chave(p.subject), [...via, p], 0);
+        // Esgotado o que foi dito, as regras com condições podem dar mais uma classe
+        if (!fila.length) for (const R of regras) {
+          const o = R.object && chave(R.object);
+          if (R.polarity !== 1 || nos.has(o) || !['classe', 'ambiguo'].includes(tipoDe(R, chave)) || porSujeito(s).some(p => p.polarity === -1 && fam(p.relation) === 'IS' && p.object && chave(p.object) === o)) continue;
+          const r = satisfaz(s, R);
+          if (r.ok) visitar(o, [...r.premissas, R], 1);
+        }
       }
       return nos;
     }
@@ -154,7 +182,9 @@ const Raciocinio = (() => {
     // O objecto guardado responde ao objecto pedido? Afirmar "luz própria" afirma
     // "luz"; negar "luz" nega "luz própria". O contrário não.
     function mesmoObjecto(p, c, o = c.o) {
-      const g = p.object ? chave(p.object) : null;
+      // "a Terra possui a sua lua" diz que tem lua
+      const semDono = x => x && c.rel === 'HAS' ? x.replace(/^(seu|sua)s? /, '') : x;
+      const g = p.object ? semDono(chave(p.object)) : null; o = semDono(o);
       if (!mesmaQuantidade(p, c)) return false;
       if (g === o) return true;
       const especifico = (a, b) => { if (NUMERO.test(a) && !NUMERO.test(b)) { a = a.replace(NUMERO, ''); if (a === b) return true; } const w = a.split(' '); return w[0] === b && w.length > 1 && ((fam(p.relation) === 'HAS' && /^d[eoa]s?$/.test(w[1])) || w.slice(1).every(x => adjectivo(x) && !NAO_SUBSECTIVOS.has(x))); };
@@ -224,7 +254,14 @@ const Raciocinio = (() => {
           if (x?.via.length) juntar(p.polarity, n, [...via, p, ...x.via], 'generalizar', degraus ? CATALOGO.heranca.forca : 1);
         }
       }
-      if (situado || !c.o) return { v, gerais, nos };
+      const porSaber = [];
+      if (!situado) for (const R of regras) {
+        if (!mesmaRelacao(R, c) || !mesmoObjecto(R, c)) continue;
+        const r = satisfaz(c.s, R);
+        if (r.ok) juntar(R.polarity, R.subject === 'tudo' ? 'tudo' : chave(R.subject), [...r.premissas, R], 'condicional');
+        else if (r.falta && r.premissas.length) porSaber.push({ regra: R, falta: r.falta, premissas: r.premissas });
+      }
+      if (situado || !c.o) return { v, gerais, nos, porSaber };
 
       if (props.transitiva) { const x = caminho(c.s, c.o, passos(c.rel, c.preposicao)); if (x?.length > 1) juntar(1, c.s, x, 'transitiva', props.forca); }
       const cmp = comparacao(c.rel);
@@ -243,7 +280,7 @@ const Raciocinio = (() => {
           if (p.polarity === -1 && geral(p) && p.object && ['classe', 'ambiguo', 'qualidade'].includes(tipoDe(p, chave)) && nos.has(chave(p.object)))
             juntar(-1, chave(p.object), [...nos.get(chave(p.object)).via, p, ...o.via], 'disjuncao');
       }
-      return { v, gerais, nos };
+      return { v, gerais, nos, porSaber };
     }
 
     const confianca = d => +d.premissas.reduce((t, p) => t * p.confidence, d.forca).toFixed(3);
@@ -256,7 +293,9 @@ const Raciocinio = (() => {
       const c = { ...a, s: chave(a.subject), o: a.object ? chave(a.object) : null, rel: fam(a.relation.code) };
       if (c.quantificador && !/^(nenhum|todos|alguns|nem todos)$/.test(c.quantificador)) return NADA;
       if (c.quantificador) return provarQuantidade(c);
-      return decidir(derivar(c), c.razao);
+      const d = derivar(c), r = decidir(d, c.razao);
+      if (r.veredicto || r.conflito || r.geral || !d.porSaber?.length) return r;
+      return { ...r, porSaber: d.porSaber.sort((a, b) => a.falta.length - b.falta.length)[0] };
     }
 
     // razao: quem pergunta "porquê" quer as premissas, e não o próprio facto repetido
@@ -267,7 +306,7 @@ const Raciocinio = (() => {
         return resultado(outras.sort((d, e) => confianca(e) - confianca(d))[0] || f);
       }
       // O mais específico vence: o que se sabe do pinguim passa à frente do que se sabe das aves
-      const vencidas = [], maisGeral = (d, e) => d.no !== e.no && acima(e.no).has(d.no) && !acima(d.no).has(e.no);
+      const vencidas = [], maisGeral = (d, e) => d.no !== e.no && d.no === 'tudo' || d.no !== e.no && e.no !== 'tudo' && acima(e.no).has(d.no) && !acima(d.no).has(e.no);
       let ficam = v.filter(d => { const e = [...v, ...gerais].find(e => e.polaridade !== d.polaridade && maisGeral(d, e)); if (e) vencidas.push([d, e]); return !e; });
       const pro = ficam.filter(d => d.polaridade === 1), contra = ficam.filter(d => d.polaridade === -1);
       if (pro.length && contra.length) return { ...NADA, conflito: [pro[0], contra[0]], premissas: [...pro[0].premissas, ...contra[0].premissas] };

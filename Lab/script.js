@@ -19,7 +19,10 @@ const MAX_ACTIV  = 150;
 const LEXICO = ['lexico-pt-dados', 'lexico-pt-angola'];
 const PATCHES = ['lexico', 'interprete', 'raciocinio', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity',
   'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => 'aio-patch-' + n);
-let modoSeguro = false;
+let modoSeguro = false, tentativas = 0;
+// Muda sempre que muda um ficheiro do agente. Sem isto, logo a seguir a uma actualização
+// o telemóvel pode juntar ficheiros novos com antigos que ainda tem guardados.
+const VERSAO = 'bab06efebe';
 
 function initWorker() {
   try {
@@ -29,14 +32,14 @@ function initWorker() {
     // 2. Carrega ficheiro a ficheiro, para saber qual falhou. Se um patch falha,
     // os anteriores já alteraram o núcleo: recomeça-se com um worker limpo só com
     // o núcleo, em vez de deixar um agente a meio.
-    const ficheiros = ['aio-worker-v4', ...(modoSeguro ? [] : [...LEXICO, ...PATCHES])].map(n => baseUrl + n + '.js');
+    const ficheiros = ['aio-worker-v4', ...(modoSeguro ? [] : [...LEXICO, ...PATCHES])].map(n => baseUrl + n + '.js?v=' + VERSAO + (tentativas ? '-' + tentativas : ''));
     const blob = new Blob([`
       let actual;
       try {
         for (actual of ${JSON.stringify(ficheiros)}) importScripts(actual);
       } catch(e) {
         self.onmessage = null;
-        self.postMessage({ type: '__load_failed__', file: actual.split('/').pop(), error: e.message });
+        self.postMessage({ type: '__load_failed__', file: actual.split('/').pop().split('?')[0], error: e.message });
       }
     `], { type: 'application/javascript' });
 
@@ -72,9 +75,11 @@ function onWorkerMessage(e) {
     case '__load_failed__':
       worker.terminate();
       log('error', 'WRK', 'Falhou ' + msg.file + ': ' + msg.error);
+      // Uma falha de rede passa: tenta mais duas vezes antes de desistir
+      if (tentativas < 2 && !modoSeguro) { tentativas++; setStatus('thinking', 'a tentar de novo...'); setTimeout(initWorker, 700 * tentativas); break; }
       if (modoSeguro) { setStatus('', 'erro'); addSystemMsg('O agente não arrancou: falhou ' + msg.file + '.'); break; }
       modoSeguro = true;
-      addSystemMsg('Modo seguro: falhou ' + msg.file + '. A memória de factos está desligada e intacta. Recarrega a página para tentar de novo.');
+      addSystemMsg('Modo seguro: falhou ' + msg.file + '. A memória de factos está desligada e intacta, por isso a conversa fica fechada. Recarrega a página para tentar de novo.');
       initWorker();
       break;
 
@@ -93,8 +98,9 @@ function onWorkerMessage(e) {
 
     case 'initialized':
       agentReady = true;
-      setStatus('alive', 'pronto');
-      document.getElementById('btn-send').disabled = false;
+      // Só com o núcleo, as respostas não vêm do que foi ensinado: não se conversa
+      if (modoSeguro) setStatus('', 'modo seguro'); else setStatus('alive', 'pronto');
+      document.getElementById('btn-send').disabled = modoSeguro;
       addSystemMsg('Agente iniciado. ' + (msg.data?.nodeCount||0) + ' nós carregados.');
       log('success', 'INIT', 'Agente pronto. Nós: ' + (msg.data?.nodeCount||0));
       break;
@@ -434,7 +440,7 @@ function appendChat(el) {
 
 // ── Send ──────────────────────────────────────────────────────────────────────
 function sendMessage() {
-  if (!agentReady || !worker) return;
+  if (!agentReady || !worker || modoSeguro) return;
   const input = document.getElementById('chat-input');
   const text  = input.value.trim();
   if (!text) return;

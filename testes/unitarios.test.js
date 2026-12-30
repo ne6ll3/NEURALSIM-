@@ -1,7 +1,7 @@
 // Testa a própria régua: uma bateria que pontua mal é pior do que não ter bateria.
 const { test } = require('node:test'), assert = require('node:assert');
 const { pontuar, factoGuardado } = require('./lib/pontuar'), { regressoes } = require('./executar');
-const { verificar, Lexico } = require('./linguagem');
+const { verificar, Lexico, Interprete } = require('./linguagem');
 const reservado = require('./dados/reservado.json'), dev = require('./dados/desenvolvimento.json');
 const P = (esperado, termos, x) => ({ esperado, termos, ...x });
 const facto = (id, sujeito, relacao, objecto, x) => ({ id, sujeito, relacao, objecto, origem: 'taught', polaridade: 1, ...x });
@@ -51,4 +51,11 @@ test('léxico: formas e palavras com várias funções', () => {
   const causa = Lexico.analisar('causa'); assert.ok(causa.nome && causa.verbos.length);
   assert.equal(Lexico.singular('capitais'), 'capital'); assert.equal(Lexico.singular('inundações'), 'inundação'); assert.equal(Lexico.singular('zorks'), 'zorks');
   assert.equal(Lexico.analisar('zork'), null);
+});
+test('a página pede a versão actual dos ficheiros (se falhar: node versao.js)', () => assert.ok(require('./versao').conferir()));
+test('uma pergunta sem ponto de interrogação nunca é lida como regra', () => {
+  const textos = [...dev.perguntas.map(p => p.pergunta), ...reservado.cenarios.flatMap(c => c.passos).map(s => s.perguntar?.pergunta).filter(Boolean),
+    ...['cenarios', 'novas'].flatMap(k => require('./dados/raciocinio.json')[k]).flatMap(c => c.perguntas.map(p => p[0]))];
+  assert.deepEqual(textos.map(t => t.replace(/\?/g, '')).filter(t => /^(quem|o que)\b/i.test(t) && Interprete.eRegra(t)), []);
+  assert.ok(Interprete.eRegra('Quem tem asas voa.') && Interprete.eRegra('O que tem rodas é um veículo'));
 });

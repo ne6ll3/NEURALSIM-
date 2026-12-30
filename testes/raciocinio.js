@@ -2,7 +2,7 @@
 const { criarAgente } = require('./lib/adaptador');
 const { tem } = require('./lib/pontuar');
 const { cenarios, novas } = require('./dados/raciocinio.json');
-const veredicto = t => /^sim\b/i.test(t) ? 'sim' : /^não sei/i.test(t) ? 'naosei' : /^não\b/i.test(t) ? 'nao' : 'outro';
+const veredicto = t => /^sim\b/i.test(t) ? 'sim' : /^(ainda )?não sei/i.test(t) ? 'naosei' : /^não\b/i.test(t) ? 'nao' : 'outro';
 
 const correrCenarioLogico = c => async () => {
   const a = await criarAgente(), linhas = [];

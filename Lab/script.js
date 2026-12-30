@@ -505,6 +505,8 @@ function drawPsiCanvas() {
   const W = canvas.width, H = canvas.height;
   const cx = W/2, cy = H/2;
   const R  = Math.min(W,H)/2 - 20;
+  // Num ecrã pequeno o mapa encolhe: as letras compensam, para se lerem
+  const letra = n => canvas.clientWidth && canvas.clientWidth < 400 ? Math.round(11 * W / canvas.clientWidth) : n;
 
   ctx.clearRect(0, 0, W, H);
 
@@ -521,8 +523,8 @@ function drawPsiCanvas() {
     ctx.stroke();
     // Label raio
     ctx.fillStyle = '#475569';
-    ctx.font = '9px JetBrains Mono';
-    ctx.fillText(r.toFixed(2), cx + R * r + 2, cy - 2);
+    ctx.font = `${letra(9)}px JetBrains Mono`;
+    ctx.fillText(String(r), cx + R * r + 2, cy - 2);
   });
 
   // Linhas de quadrante gramatical
@@ -545,7 +547,7 @@ function drawPsiCanvas() {
     const lx   = cx + Math.cos(lRad) * (R * 0.88);
     const ly   = cy + Math.sin(lRad) * (R * 0.88);
     ctx.fillStyle = q.color.replace('33','88');
-    ctx.font = '8px JetBrains Mono';
+    ctx.font = `${letra(8)}px JetBrains Mono`;
     ctx.textAlign = 'center';
     ctx.fillText(q.label, lx, ly);
   });
@@ -605,7 +607,7 @@ function drawPsiCanvas() {
     // Label
     if (node.form && node.act > 0.3) {
       ctx.fillStyle = '#94a3b8';
-      ctx.font = '9px JetBrains Mono';
+      ctx.font = `${letra(9)}px JetBrains Mono`;
       ctx.fillText(node.form.substring(0,10), nx + size + 2, ny + 3);
     }
   });
@@ -749,6 +751,12 @@ function sourceBar(label, val, total, cls) {
 }
 
 // ── Panel switching ───────────────────────────────────────────────────────────
+// Só tem efeito em ecrãs pequenos, onde cabe uma secção de cada vez
+function showSection(name) {
+  document.body.dataset.seccao = name;
+  document.querySelectorAll('#nav-seccoes button').forEach(b => b.setAttribute('aria-current', b.dataset.seccao === name));
+}
+
 function showVizPanel(name) {
   document.querySelectorAll('.viz-tab').forEach((t,i) => {
     const names = ['psi','metrics','sources'];
@@ -812,6 +820,12 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Inicia canvas
   drawPsiCanvas();
+
+  // Quando o teclado abre ou o ecrã roda, a última mensagem continua à vista
+  const conversa = document.getElementById('chat-messages');
+  let noFim = true;
+  conversa.addEventListener('scroll', () => { noFim = conversa.scrollHeight - conversa.scrollTop - conversa.clientHeight < 40; });
+  new ResizeObserver(() => { if (noFim) conversa.scrollTop = conversa.scrollHeight; }).observe(conversa);
 
   // Inicia worker
   initWorker();

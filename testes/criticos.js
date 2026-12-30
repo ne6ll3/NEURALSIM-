@@ -1,5 +1,5 @@
 // Casos críticos do diagnóstico: cada um devolve { id, grupo, passou, detalhe }.
-// Grupos: integridade, raciocinio, consistencia, persistencia, carga
+// Grupos: integridade, raciocinio, consistencia, persistencia, carga, interface
 const { criarAgente } = require('./lib/adaptador');
 const { tem, factoGuardado } = require('./lib/pontuar');
 const raciocinio = require('./raciocinio');
@@ -271,6 +271,7 @@ const CASOS = [
     await a.reabrir(); v.push(await c());
     return [v[0] === v[1] && v[1] === v[2] && v[3] > v[2] && v[3] === v[4] && v[4] === v[5] && v[5] < 1, `uma vez ${v[0]}; 5 perguntas e 5 repetições ${v[1]}; ficheiro sem origem ${v[2]}; outra fonte ${v[3]}; a mesma outra vez ${v[4]}; ao reabrir ${v[5]}`];
   })],
+  ['pagina_em_varios_ecras', 'interface', () => require('./ecras').verificarEcras()],
 ];
 
 async function guiaDeEnsino(opcoes) {

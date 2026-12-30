@@ -279,6 +279,28 @@ const CASOS = [
     }
     return [mal.length === 0, `${linhas.length - mal.length}/${linhas.length} respostas${mal.map(m => '; ' + m).join('')}`];
   })],
+  ['excepcao_preservada_e_justificada', 'raciocinio', () => com(async a => {
+    // O exemplo do Pedro: três factos, muita inferência, a página reaberta, e a regra geral a puxar no sentido contrário
+    const factos = ['Os pinguins são aves.', 'As aves têm asas.', 'Os pinguins não voam.'], mal = [];
+    const exigir = async (p, ...res) => { const { texto } = await a.perguntar(p); if (!res.every(x => x.test(texto))) mal.push(`"${p}" → "${texto}"`); };
+    const conservados = async () => { const fs = (await a.factos()).filter(f => activa(f) && f.origem === 'taught').map(f => `${f.sujeito} ${f.polaridade} ${f.objecto || f.relacao}`);
+      if (!['pinguins 1 aves', 'aves 1 asas', 'pinguins -1 voar'].every(x => fs.includes(x))) mal.push('factos: ' + fs); };
+    const nuncaVoam = async () => { const v = (await a.factos()).filter(f => tem(f.sujeito, 'pingui') && /voar/.test(f.relacao) && f.polaridade === 1); if (v.length) mal.push('concluiu ' + descrever(v)); };
+    const repetir = async () => { for (let i = 0; i < 20; i++) await a.inferir(); await a.reabrir(); await a.inferir(); await conservados(); await nuncaVoam(); };
+    for (const f of factos) await a.ensinar(f);
+    await repetir(); await exigir('Os pinguins voam?', /^Não\./); await exigir('Os pinguins têm asas?', /^Sim/, /são aves/, /aves têm asas/);
+    for (const regra of ['As aves podem voar.', 'As aves voam.', 'Todas as aves voam.']) {
+      await a.ensinar(regra); await repetir();
+      await exigir('Os pinguins voam?', /^Não\./, /excepção/, /aves (podem voar|voam)/);
+      await exigir('Porque é que os pinguins não voam?', /ensinado/, /excepção/);
+    }
+    await exigir('Os pinguins são aves mas não voam?', /^Sim.*Sim/); await exigir('Todas as aves voam?', /^Não/, /pinguins/);
+    return [mal.length === 0, mal.join('; ') || 'três factos conservados em 4 reaberturas e 84 ciclos; a excepção é justificada e nunca revertida'];
+  })],
+  ['situacoes_inventadas', 'raciocinio', async () => {
+    const t = await require('./inventado').correrMundos(1, 3), mal = t.filter(l => !l.certo);
+    return [mal.length === 0, `${t.length - mal.length}/${t.length} respostas em 3 mundos inventados, ${mal.filter(l => l.falsa).length} conclusões falsas${mal.slice(0, 5).map(l => `; "${l.q}" → "${l.texto}"`).join('')}`];
+  }],
   ['pagina_em_varios_ecras', 'interface', () => require('./ecras').verificarEcras()],
 ];
 

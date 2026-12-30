@@ -26,7 +26,7 @@
 ["Marte também.", ["Marte possui uma forma esférica"]],
 ["Marte também não possui luz própria", ["Marte não possui luz própria"]],
 ["A Terra é um planeta?", ["^Sim"]],
-["Marte é um planeta?", ["^Não sei"]],
+["Marte é um planeta?", ["^(Ainda n|N)ão sei"]],
 ["Porque a terra é um planeta?", ["ensinado", "ninguém me ensinou a razão"]],
 ["Por que a terra é um planeta?", ["ensinado"]],
 ["Como sabes que a terra é um planeta?", ["ensinado"]],

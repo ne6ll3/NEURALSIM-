@@ -18,7 +18,7 @@ const Interprete = (() => {
   const DET = new Set([...DEFINIDOS, ...INDEFINIDOS, 'the', 'an']);
   // Referem um caso particular: "o meu gato é preto" nada diz sobre o gato em geral
   const PARTICULARES = set('meu minha meus minhas teu tua teus tuas seu sua seus suas nosso nossa nossos nossas este esta estes estas esse essa esses essas aquele aquela aqueles aquelas');
-  const PREP = set('de em a por para com sem sobre entre até desde contra sob durante segundo após perante');
+  const PREP = set('de em a por para com sem sobre entre até desde contra sob durante segundo após perante abaixo acima');
   const NEG = set('não nunca jamais not');
   const PRONOMES = { eu: '1s', tu: '2s', você: '3s', nós: '1p', vocês: '3p', ele: '3s', ela: '3s', eles: '3p', elas: '3p',
     isto: '3s', isso: '3s', aquilo: '3s', tudo: '3s', alguém: '3s', algo: '3s' };
@@ -47,7 +47,7 @@ const Interprete = (() => {
 
   function palavras(entrada) {
     const v = [];
-    for (const [raw] of String(entrada).matchAll(/\d+(?:[.,]\d+)*(?:%|º|ª)?|[\p{L}\d]+(?:[-'’][\p{L}\d]+)*|[.,;:!?()]/gu)) {
+    for (const [raw] of String(entrada).replace(/(\d) ?[°º] ?[cC](?![\p{L}])/gu, '$1 ºC').replace(/(?<=\s|^)[-−–](?=\d)/g, 'menos ').matchAll(/\d+(?:[.,]\d+)*(?:%|º|ª)?|[\p{L}\d]+(?:[-'’][\p{L}\d]+)*|[.,;:!?()]/gu)) {
       const f = raw.toLowerCase(), c = Object.hasOwn(CONTRACOES, f) ? CONTRACOES[f] : null;
       const clitico = f.match(/^(.{2,})-(se|me|te|nos|vos|lhe|lhes|o|a|os|as|lo|la|los|las|no|na)$/);
       if (c) v.push({ f: c[0], raw: c[0], junto: raw }, { f: c[1], raw: c[1], segundo: true });
@@ -73,10 +73,20 @@ const Interprete = (() => {
         continue;
       }
       let fim = n.fim; if (n.de && fs[fim] === 'de' && !v[fim].junto) fim++;
-      const t = { f: String(Math.abs(n.valor)) + (n.tipo === 'percentagem' ? '%' : ''), raw: texto(v.slice(i, fim)), numero: n.valor };
+      const t = { f: String(Math.abs(n.valor)) + (n.tipo === 'percentagem' ? '%' : ''), raw: texto(v.slice(i, fim)).replace(/^menos (?=\d)/, '-'), numero: n.valor };
       v.splice(i, fim - i, t); fs.splice(i, fim - i, t.f);
       // "dois quilos e meio": a metade é da mesma unidade
       if (fs[i + 2] === 'e' && /^mei[oa]$/.test(fs[i + 3])) { v.splice(i + 1, 3, { ...v[i + 1], raw: texto(v.slice(i + 1, i + 4)) }); fs.splice(i + 2, 2); }
+    }
+    // "mais de três lados", "pelo menos dois olhos": o limite faz parte da quantidade
+    for (let i = 0; i + 2 < v.length; i++) if (((/^(mais|menos)$/.test(v[i].f) && v[i + 1].f === 'de') || (v[i].f === 'pelo' || v[i].f === 'por' && v[i + 1].f === 'o') || (v[i].f === 'em' && v[i + 1].f === 'o'))) {
+      const n = v.findIndex((t, k) => k > i && k <= i + 3 && /^(\d|uma?$)/.test(t.f)), dito = n > 0 && texto(v.slice(i, n)).toLowerCase();
+      if (/^(mais de|menos de|pelo menos|no máximo)$/.test(dito)) v.splice(i, n - i + 1, { ...v[n], f: /^\d/.test(v[n].f) ? v[n].f : '1', raw: texto(v.slice(i, n + 1)) });
+    }
+    // "abaixo de zero graus" é um valor introduzido por uma preposição; "zero graus ou menos" é um só valor
+    for (let i = 0; i + 2 < v.length; i++) {
+      if (/^(abaixo|acima)$/.test(v[i].f) && v[i + 1].f === 'de' && !v[i + 1].junto && /^\d/.test(v[i + 2].f)) v.splice(i, 2, { f: v[i].f, raw: v[i].raw + ' de' });
+      if (i && /^\d/.test(v[i - 1].f) && v[i + 1].f === 'ou' && /^(menos|mais)$/.test(v[i + 2].f)) v.splice(i, 3, { ...v[i], raw: texto(v.slice(i, i + 3)) });
     }
     for (let i = 0; i + 2 < v.length; i++) if (v[i + 1].f === 'ou') {
       const [a, , b] = v.slice(i, i + 3), junto = v.slice(i, i + 3).map(t => t.raw).join(' ');
@@ -108,7 +118,7 @@ const Interprete = (() => {
     return v;
   }
   const finito = v => v.pessoa !== '' && v.tempo !== 'n';
-  const desconhecida = t => ![FECHADAS, TEMPORAIS, NEUTROS, PARCIAIS].some(c => c.has(t.f)) && !/^\d/.test(t.f) && !/^[.,;:!?()]$/.test(t.f) && !Lexico.analisar(t.f) && formasVerbais(t.f).length === 0;
+  const desconhecida = t => ![FECHADAS, TEMPORAIS, NEUTROS, PARCIAIS].some(c => c.has(t.f)) && !/^\d/.test(t.f) && !/^ºc$/.test(t.f) && !/^[.,;:!?()]$/.test(t.f) && !Lexico.analisar(t.f) && formasVerbais(t.f).length === 0;
 
   // ── Sintagma nominal: ts inteiro tem de ser um só nome com os seus complementos
   function nominal(ts) {
@@ -185,6 +195,7 @@ const Interprete = (() => {
     const cortes = []; let ou = false;
     ts.forEach((t, i) => { if (t.f === 'e' || t.f === 'ou' || t.f === ',') { cortes.push(i); if (t.f === 'ou') ou = true; } });
     if (!cortes.length || ts[cortes.at(-1)].f === ',') return null;
+    if (ts.at(-1).f === 'nada' && cortes.at(-1) === ts.length - 2) return null;   // "tem guelras e nada": é o verbo
     const partes = []; let a = 0;
     for (const c of [...cortes, ts.length]) { partes.push(ts.slice(a + (a && prep && ts[a]?.f === prep ? 1 : 0), c)); a = c + 1; } // "de madeira ou de metal"
     return partes.every(p => nominal(p)) ? { partes, tipo: ou ? 'ou' : 'e' } : null;
@@ -489,7 +500,7 @@ const Interprete = (() => {
         V.superficie = Lexico.conjugar(o.lema, o.tempo, '3s') || V.superficie;
         if (base && O && b.every(t => Lexico.analisar(t.f))) O.texto = O.superficie = O.texto.split(' ').map(Lexico.singular).join(' ');
       }
-      const prepO = o.prep && b ? texto([{ f: o.prep, raw: o.prep, junto: juncao(o.prep, b[0]) }, ...b]) : O?.superficie;
+      const prepO = o.prep && b ? texto([{ f: o.prep, raw: /^(abaixo|acima)$/.test(o.prep) ? o.prep + ' de' : o.prep, junto: juncao(o.prep, b[0]) }, ...b]) : O?.superficie;
       v.push({ sujeito: S, verbo: V, objecto: O && { ...O, superficie: prepO }, negada: neg, quantificador: quant && (o.parcial || quant) || o.parcial || null,
         parcial: PARTE.has(quant) || !!o.parcial, complementos: (o.extras || []).map(texto).filter(x => !/^(também|realmente|mesmo)$/i.test(x)), contexto: o.contexto || null, omitido: !!o.omitido });
     }
@@ -515,9 +526,24 @@ const Interprete = (() => {
     // "que tem asas e que voa" → "que tem asas e voa"
     const resto = ts.slice(q + 1).filter((t, i, v) => !(t.f === 'que' && /^(e|mas|,)$/.test(v[i - 1]?.f)));
     // Depois de "que" tem de vir o verbo: em "que o homem domesticou" quem age é outro
-    if (resto.some(t => t.f === 'que') || !grupoVerbal(resto, 0).length) return null;
-    const r = frase([...h.sujeito, ...resto], null);
-    return r && [o, ...r];
+    if (!grupoVerbal(resto, 0).length) return null;
+    const generico = suj.partes.length === 1 && !h.parcial && !nominal(h.sujeito).particular && !(nominal(h.sujeito).quant && nominal(h.sujeito).quant !== 'todos') &&
+      h.sujeito.every(t => { const a = Lexico.analisar(t.f); return !(/^\p{Lu}/u.test(t.raw) && t !== h.sujeito[0]) && !(a?.proprio && !a.nome); });
+    const inteira = r => r && Object.assign([o, ...r], generico && { definicao: { ilegivel: [] } });
+    const r = resto.some(t => t.f === 'que') ? null : frase([...h.sujeito, ...resto], null);
+    if (r && r.every(x => x.length === 1)) return inteira(r);
+    if (!generico) return r && [o, ...r];
+    // Uma definição longa: lê-se condição a condição. O que não se percebe fica dito, e não
+    // se deita fora nem se adivinha: a frase inteira guarda-se, e essa parte não serve de premissa.
+    const partes = [[]];
+    resto.forEach((t, i) => {
+      const corta = (t.f === ',' || t.f === 'e' || t.f === 'mas' || t.f === ';') && partes.at(-1).length;
+      const n = resto[i + 1]?.f === 'e' && t.f === ',' ? i + 2 : i + 1;
+      if (corta && grupoVerbal(resto, n).length && !formasVerbais(resto.slice(n).find(x => !NEG.has(x.f))?.f || '').every(v => v.tempo === 'n')) partes.push([]); else if (!(partes.at(-1).length === 0 && /^(,|e|mas|;)$/.test(t.f))) partes.at(-1).push(t);
+    });
+    const lidas = [], ilegivel = [];
+    for (const p of partes.filter(p => p.length)) { const x = frase([...h.sujeito, ...p], null); if (x && x.every(y => y.length === 1)) lidas.push(...x); else ilegivel.push(texto(p)); }
+    return lidas.length ? Object.assign([o, ...lidas], { definicao: { ilegivel } }) : null;
   }
 
   // Uma regra com condições: "Todo o X que A e B é Y", "Quem A, B". Devolve as
@@ -535,7 +561,7 @@ const Interprete = (() => {
     const plural = classe && ts[0].f.endsWith('s'), X = plural ? [{ f: 'os', raw: 'os' }, { f: 'x', raw: 'X' }] : [{ f: 'o', raw: 'o' }, { f: 'x', raw: 'X' }];
     const resto = ts.slice(i).filter((t, k, v) => !(t.f === 'que' && /^(e|mas|,)$/.test(v[k - 1]?.f)));
     if (resto.some(t => /^(que|quem|se)$/.test(t.f)) || !grupoVerbal(resto, 0).length) return null;
-    const ler1 = p => { const l = p && p.every(o => o.length === 1) ? p.flatMap(o => afirmacoes(o[0])) : []; return l.length && l.every(a => a.sujeito?.texto === 'x' && !PARTICULARES.has(a.objecto?.texto.split(' ')[0]) && !a.parcial && !a.contexto && !a.verbo.tempo && !/ ou /.test(a.objecto?.texto || '')) ? l : null; };
+    const ler1 = p => { const l = p && p.every(o => o.length === 1) ? p.flatMap(o => afirmacoes(o[0])) : []; return l.length && l.every(a => a.sujeito?.texto === 'x' && !(PARTICULARES.has(a.objecto?.texto.split(' ')[0]) && !/^[oa]s? (seu|sua)s? /i.test(a.objecto.superficie || '')) && !a.parcial && !a.contexto && !a.verbo.tempo && !/ ou /.test(a.objecto?.texto || '')) ? l : null; };
     const achadas = [];
     for (let k = 1; k < resto.length; k++) {
       if (/^(e|ou|nem|mas)$/.test(resto[k - 1].f) || NEG.has(resto[k - 1].f) || !grupoVerbal(resto, k).length) continue;
@@ -550,11 +576,31 @@ const Interprete = (() => {
 
   const QUE = 'Esta frase tem uma parte com "que". Divide-a em duas frases curtas, uma para cada ideia';
 
+  // Outras formas de definir, passadas à mesma: "Um Y é um X que A, B e C". Só a forma muda.
+  function comoDefinicao(entrada) {
+    const t = String(entrada).trim().replace(/[\s.]+$/, ''), P = '(um|uma)', cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+    const presente = c => c.split(' ').map((w, i, v) => (i === 0 || /[,]$/.test(v[i - 1]) || v[i - 1] === 'e' || (v[i - 1] === 'não' && (i === 1 || /^(e|.*,)$/.test(v[i - 2])))) && formasVerbais(w.toLowerCase()).some(x => x.tempo === 'n') ? Lexico.conjugar(w.toLowerCase(), 'p', '3s') || w : w).join(' ');
+    const todo = d => /^(uma|a)$/i.test(d) ? 'Toda a' : 'Todo o';
+    let m;
+    if ((m = t.match(new RegExp(`^(?:chama-se|chamamos|dá-se o nome de) (?:de )?(.+?) (?:a|ao|à) ${P} (.+ que .+)$`, 'i')))) return { texto: `${cap(m[1])} é ${m[2]} ${m[3]}` };
+    if ((m = t.match(new RegExp(`^(?:define-se|definimos|define-se como) (.+?) como (?:sendo )?${P} (.+ que .+)$`, 'i')))) return { texto: `${cap(m[1])} é ${m[2]} ${m[3]}` };
+    if ((m = t.match(new RegExp(`^para (?:ser|que seja) ${P} ([^,]+), ${P} (.+?) (?:tem de|tem que|deve|precisa de|necessita de) (.+)$`, 'i')))) return { texto: `${cap(m[1])} ${m[2]} é ${m[3]} ${m[4]} que ${presente(m[5])}` };
+    if ((m = t.match(new RegExp(`^(um|uma|o|a) (.+?) é ${P} (.+?) se e (?:só|somente|apenas) se (.+)$`, 'i')))) return { texto: `${cap(m[3])} ${m[4]} é ${/^(uma|a)$/i.test(m[1]) ? 'uma' : 'um'} ${m[2]} que ${m[5]}` };
+    if ((m = t.match(new RegExp(`^(um|uma|o|a) (.+?) (?:só|somente|apenas) é ${P} (.+?) (?:se|quando) (.+)$`, 'i')))) return { texto: `${cap(m[3])} ${m[4]} é ${/^(uma|a)$/i.test(m[1]) ? 'uma' : 'um'} ${m[2]} que ${m[5]}`, soNecessaria: true };
+    if ((m = t.match(new RegExp(`^(um|uma) (.+?) é ${P} (.+?) (?:se|quando) (.+)$`, 'i')))) return { texto: `${todo(m[1])} ${m[2]} que ${m[5]} é ${m[3]} ${m[4]}` };
+    return null;
+  }
+
   function ler(entrada, discurso = []) {
+    const outra = comoDefinicao(entrada);
+    if (outra) {
+      const l = ler(outra.texto, discurso);
+      if (l.afirmacoes.length) { l.definicoes.forEach(d => { d.frase = outra.texto; d.soNecessaria = !!outra.soNecessaria; }); return l; }
+    }
     const ts = palavras(entrada).filter(t => !/^[()]$/.test(t.f));
     const frases = [[]];
     for (const t of ts) if (/^[.;:!?]$/.test(t.f)) frases.push([]); else frases.at(-1).push(t);
-    const saida = { afirmacoes: [], leituras: null, desconhecidas: [], motivo: null, verbo: false };
+    const saida = { afirmacoes: [], leituras: null, desconhecidas: [], motivo: null, verbo: false, definicoes: [] };
     let herdado = null;
     for (const f of frases.filter(f => f.length).map(inicial)) {
       const condicional = regra(f);
@@ -571,6 +617,7 @@ const Interprete = (() => {
         saida.desconhecidas = novas.map(t => t.raw);
         return { ...saida, afirmacoes: [] };
       }
+      const inicio = saida.afirmacoes.length;
       for (const opcoes of p) {
         herdado = opcoes[0];
         const lidas = opcoes.map(afirmacoes);
@@ -593,6 +640,7 @@ const Interprete = (() => {
           saida.afirmacoes.push(a);
         }
       }
+      if (p.definicao) saida.definicoes.push({ inicio, fim: saida.afirmacoes.length, frase: texto(f).replace(/^./, c => c.toUpperCase()), ...p.definicao });
       saida.desconhecidas.push(...f.filter((t, i) => desconhecida(t) && !(i > 0 && /^\p{Lu}/u.test(t.raw))).map(t => t.raw));
     }
     if (!saida.afirmacoes.length) saida.motivo = saida.motivo || 'Não encontrei nenhuma afirmação';
@@ -730,5 +778,7 @@ const Interprete = (() => {
 
   const eNome = x => { const ts = palavras(x); return ts.length > 0 && !!nominal(ts); };
 
-  return { outrasFormas, compararQuantidades, eNome, eRegra, estranhas, ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
+  const formasDe = w => [...new Set(formasVerbais(String(w).toLowerCase()).map(v => v.lema))];
+
+  return { formasDe, outrasFormas, compararQuantidades, eNome, eRegra, estranhas, ler, perguntar, repartir, sinonimos, referentes, descrever, palavras };
 })();

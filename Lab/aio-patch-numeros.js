@@ -110,6 +110,7 @@ const Numeros = (() => {
       if (n.negativo) n.valor = -n.valor;
       let j = n.fim; if (n.de && n.tipo !== 'fraccao' && ws[j] === 'de') j++;
       if (n.tipo === 'cardinal' && ws[j] && ws[j + 1] === 'e' && /^mei[oa]$/.test(ws[j + 2])) { v.push(escrever({ ...n, valor: n.valor + 0.5 }), ws[j]); i = j + 3; continue; }
+      if (/^[º°]c$/.test(ws[j] || '')) ws[j] = 'graus';
       v.push(escrever(n)); i = j;
     }
     return v.join(' ');
@@ -123,5 +124,27 @@ const Numeros = (() => {
     return { valor: /^um/.test(m[1]) ? 1 : +m[1], tipo: m[2] === '%' ? 'percentagem' : m[2] ? 'ordinal' : 'cardinal', entidade: m[3] || null };
   }
 
-  return { reconhecer, analisar, canonico, quantidade };
+  // ── 5. Intervalos ─────────────────────────────────────────────────────────
+  // "abaixo de zero graus" → { max: 0, incMax: false }; "0 ºC ou menos" → { max: 0, incMax: true };
+  // "entre 5 e 10 graus" → os dois; "a zero graus" → { ponto: true }; "temperatura negativa" → abaixo de 0
+  const N = '(-?\\d+(?:\\.\\d+)?)', cria = (min, incMin, max, incMax, unidade, extra) => ({ min, incMin, max, incMax, unidade: unidade || null, ...extra });
+  function intervalo(texto) {
+    const t = canonico(texto).replace(/(\d) ?[º°] ?c?(?= |$)/g, '$1 graus').replace(/\bgraus? (?:celsius|centígrados?)/g, 'graus').replace(/\bgrau\b/g, 'graus');
+    const U = '(?: (graus|[\\p{L}]+))?', re = x => t.match(new RegExp(x, 'u'));
+    let m;
+    if ((m = re(`entre (?:os )?${N}${U} e (?:os )?${N}${U}`)) || (m = re(`de ${N}${U} (?:a|até) ${N}${U}`))) return cria(Math.min(+m[1], +m[3]), true, Math.max(+m[1], +m[3]), true, m[4] || m[2]);
+    if ((m = re(`(?:igual ou (?:inferior|menor)|(?:inferior|menor) ou igual|no máximo|até) (?:do que |que |a |de |aos |os )*${N}${U}`)) || (m = re(`${N}${U} ou (?:menos|abaixo|inferior)`))) return cria(-Infinity, false, +m[1], true, m[2]);
+    if ((m = re(`(?:igual ou (?:superior|maior)|(?:superior|maior) ou igual|pelo menos|a partir) (?:do que |que |a |de |dos |os )*${N}${U}`)) || (m = re(`${N}${U} ou (?:mais|acima|superior)`))) return cria(+m[1], true, Infinity, false, m[2]);
+    if ((m = re(`(?:abaixo|inferior|inferiores|menor|menores|menos) (?:do que |que |a |de |dos )*${N}${U}`))) return cria(-Infinity, false, +m[1], false, m[2]);
+    if ((m = re(`(?:acima|superior|superiores|maior|maiores|mais) (?:do que |que |a |de |dos )*${N}${U}`))) return cria(+m[1], false, Infinity, false, m[2]);
+    if ((m = re(`(?:^| )${N}${U}`))) return cria(+m[1], true, +m[1], true, m[2], { ponto: true });
+    if (/temperaturas? (?:\S+ )?negativas?/.test(t)) return cria(-Infinity, false, 0, false, 'graus', { sinal: true });
+    if (/temperaturas? (?:\S+ )?positivas?/.test(t)) return cria(0, false, Infinity, false, 'graus', { sinal: true });
+    return null;
+  }
+  // a está todo dentro de b?  não têm nada em comum?
+  const dentro = (a, b) => (a.min > b.min || (a.min === b.min && (b.incMin || !a.incMin))) && (a.max < b.max || (a.max === b.max && (b.incMax || !a.incMax)));
+  const separados = (a, b) => a.max < b.min || b.max < a.min || (a.max === b.min && !(a.incMax && b.incMin)) || (b.max === a.min && !(b.incMax && a.incMin));
+
+  return { reconhecer, analisar, canonico, quantidade, intervalo, dentro, separados };
 })();

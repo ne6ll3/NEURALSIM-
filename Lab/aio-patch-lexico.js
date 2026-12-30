@@ -123,6 +123,7 @@ const Lexico = (() => {
   const NOMINAL = CLASSES.nome | CLASSES.adjectivo;
 
   function nominal(forma) {
+    if (forma === 'voa' || forma === 'mia') return [];   // só verbos: não são o feminino de "voo" nem de "mio"
     const v = [];
     const juntarSe = x => { const m = (_lemas.get(x) || 0) & NOMINAL; if (m && !v.some(y => y.lema === x)) v.push({ lema: x, mascara: m }); };
     const singulares = [forma, ...PLURAIS.filter(([re]) => re.test(forma)).map(([re, s]) => forma.replace(re, s))];

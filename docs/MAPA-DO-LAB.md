@@ -59,6 +59,12 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | "Em princípio, sim/não" | segue-se de uma regra geral sem "todos" ("os líquidos congelam"). Vence a classe mais próxima, e uma excepção vence sempre. Não é guardada nem serve de premissa |
 | "Não sei" | nada do que foi ensinado o permite dizer, ou há duas regras gerais opostas |
 
+## Definições
+
+"Um Y é um X que A, B e C" guarda a frase inteira e liga-a aos factos A, B e C (campo `definicao` do facto "Y é X").
+Cumprir tudo dá "em princípio, sim"; falhar uma condição dá "em princípio, não"; faltar saber uma dá "ainda não sei".
+Uma parte ilegível fica registada e impede a conclusão positiva. Uma regra com contra-exemplos conhecidos só dá "em princípio".
+
 ## Riscos de sobreposição
 
 1. **Falha a meio do carregamento: resolvido na Fase 1.** Se um ficheiro falha, o Worker é encerrado e recomeça só com o núcleo.

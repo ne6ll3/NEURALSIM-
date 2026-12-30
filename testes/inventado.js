@@ -25,7 +25,11 @@ function criarMundo(semente) {
   const gerais = { mergulhar: {}, congelar: {} };
   for (const g of Object.values(gerais)) { g[um(classes.slice(0, 2))] = 1; for (const c of classes.slice(2)) if (r() < 0.3) g[c] = r() < 0.7 ? -1 : 1; }
   const olhos = {}; for (const c of classes) olhos[c] = 2 + Math.floor(Math.pow(10, 1 + r() * 4.7));
-  return { r, classes, partes, accoes, pai, tem, faz, regras, gerais, olhos };
+  // Uma definição longa, e três casos: um cumpre tudo, a um falta saber uma condição, e outro falha uma.
+  // Está no mesmo mundo para se ver se as outras respostas continuam certas.
+  const conds = Array.from({ length: 6 + Math.floor(r() * 6) }, () => [palavra(), r() < 0.7 ? 1 : -1]), [D, G, a, b, c] = Array.from({ length: 5 }, palavra);
+  const longa = { D, G, conds, casos: { [a]: 'talvezsim', [b]: 'naosei', [c]: 'talveznao' }, qual: Math.floor(r() * conds.length) };
+  return { r, classes, partes, accoes, pai, tem, faz, regras, gerais, olhos, longa };
 }
 const linhagem = (m, c) => { const v = []; for (; c; c = m.pai[c]) v.push(c); return v; };
 const esperadoTem = (m, c, p) => { for (const x of linhagem(m, c)) if (m.tem[p][x]) return m.tem[p][x] === 1 ? 'sim' : 'nao'; return 'naosei'; };
@@ -58,10 +62,15 @@ async function correrMundo(semente) {
     ...Object.entries(m.gerais.mergulhar).map(([c, s]) => `O ${c} ${s === 1 ? '' : 'não '}mergulha.`),
     ...Object.entries(m.gerais.congelar).map(([c, s]) => s === 1 ? `O frio congela o ${c}.` : `O ${c} não congela.`),
     ...m.classes.map(c => `O ${c} tem ${extenso(m.olhos[c])} olhos.`),
+    ...(({ D, G, conds, casos, qual }) => {
+      const dizer = (p, s) => `${s === 1 ? '' : 'não '}tem ${p}`, cs = conds.map(([p, s]) => dizer(p, s));
+      return [`Um ${D} é um ${G} que ${cs.slice(0, -1).join(', ')} e ${cs.at(-1)}.`, ...Object.entries(casos).flatMap(([x, v]) => [`O ${x} é um ${G}.`,
+        ...conds.flatMap(([p, s], i) => i !== qual || v === 'talvezsim' ? [`O ${x} ${dizer(p, s)}.`] : v === 'naosei' ? [] : [`O ${x} ${dizer(p, -s)}.`])])];
+    })(m.longa),
     ...m.regras.flatMap(R => [`Todos os ${R.C}s que têm ${R.p} e não têm ${R.q} são ${R.Z}s.`, `O ${R.Z} tem ${R.W}.`])]
     .map(f => [m.r(), f]).sort((x, y) => x[0] - y[0]).map(x => x[1]);   // a ordem do ensino não pode contar
   const examinar = async fase => {
-    const qs = [];
+    const qs = Object.entries(m.longa.casos).map(([x, v]) => [`O ${x} é um ${m.longa.D}?`, v]);
     for (const c of m.classes) {
       for (const p of m.partes) qs.push([`O ${c} tem ${p}?`, esperadoTem(m, c, p)]);
       for (const d of m.classes) if (d !== c) qs.push([`O ${c} é um ${d}?`, esperadoE(m, c, d)]);

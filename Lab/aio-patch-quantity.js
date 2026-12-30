@@ -46,10 +46,11 @@ const Quantidades = (() => {
 
   // Responde a uma pergunta que compara quantidades, ou null se não for uma
   function responder(texto) {
+    const l0 = limiar(texto); if (l0) return l0;
     let pedido = Interprete.compararQuantidades(texto);
     if (!pedido) {
       // "Marte tem três luas?", sabendo-se que tem duas
-      const l = Interprete.perguntar(texto), q = l.length === 1 ? l[0] : null, n = q?.falta === null && !q.negada && !q.quantificador && !q.verbo.tempo && !q.contexto && !q.complementos.length && q.objecto && q.sujeito && Numeros.quantidade(q.objecto.superficie);
+      const l = Interprete.perguntar(texto), q = l.length === 1 ? l[0] : null, n = q?.falta === null && !q.verbo.prep && !q.negada && !q.quantificador && !q.verbo.tempo && !q.contexto && !q.complementos.length && q.objecto && q.sujeito && Numeros.quantidade(q.objecto.superficie);
       if (!n?.entidade || n.tipo !== 'cardinal' || /^uma? /.test(q.objecto.superficie)) return null;
       pedido = { tipo: 'exacto', a: q.sujeito.texto, verbo: q.verbo.lema, valor: n.valor, entidade: n.entidade };
       if (resolver(pedido).veredicto !== -1) return null;             // o resto já o raciocínio responde
@@ -67,9 +68,63 @@ const Quantidades = (() => {
     if (r.vencedores) return { props, text: `${dizer(r.vencedores)}${r.vencedores.length > 1 ? ' São iguais.' : ''} Comparei com: ${dizer(r.premissas.filter(p => !r.vencedores.includes(p))) || 'mais nenhum.'}` };
     return { props, veredicto: r.veredicto, text: `${r.veredicto === 1 ? 'Sim' : 'Não'}. ${dizer(r.premissas)}` };
   }
+  // ── Limites: "congela a zero graus" ───────────────────────────────────────
+  // O verbo diz para que lado o limite se abre: o que congela a 0 também congela a -5,
+  // o que ferve a 100 também ferve a 120. Só para estes verbos.
+  const LADO = { congelar: -1, solidificar: -1, condensar: -1, derreter: 1, fundir: 1, ferver: 1, evaporar: 1, queimar: 1, arder: 1 };
+  const PONTO = [[/^ponto de (congela(ção|mento)|solidificação)$/, 'congelar'], [/^ponto de (fusão|derretimento)$/, 'derreter'], [/^ponto de (ebulição|fervura)$/, 'ferver']];
+  const aberto = (i, verbo) => !i.ponto ? i : LADO[verbo] === -1 ? { ...i, min: -Infinity, incMin: false, abriu: true } : { ...i, max: Infinity, incMax: false, abriu: true };
+
+  // Os limites ensinados para este verbo, do próprio e depois das classes acima
+  function limites(sujeito, verbo) {
+    const v = [], todos = PropositionStore.ensinados();
+    PropositionStore.acima(sujeito).forEach((k, nivel) => {
+      const via = nivel ? PropositionStore.caminho(sujeito, k) : [];
+      for (const p of todos) {
+        if (p.tempo || p.parcial || p.polarity !== 1) continue;
+        let t = null;
+        const ponto = String(p.subject).match(/^(ponto de \S+) d(?:e|[oa]s?) (.+)$/);
+        if (ponto && PropositionStore.chave(ponto[2]) === k && PONTO.some(([r, x]) => x === verbo && r.test(ponto[1]))) t = p.superficie?.o || p.object;
+        else if (p.predicate === verbo && PropositionStore.chave(p.subject) === k && (!p.object || p.preposicao)) t = [p.context, p.superficie?.o, ...(p.complementos || [])].filter(Boolean).join(' ');
+        else if (p.predicate === verbo && !p.preposicao && p.object && PropositionStore.chave(p.object) === k) t = `${p.superficie?.s || p.subject}`;
+        const i = t && Numeros.intervalo(t); if (i && (i.unidade || 'graus') === 'graus') v.push({ i: aberto(i, verbo), nivel, premissas: [...via, p] });
+      }
+    });
+    return v;
+  }
+
+  // "A água congela a menos cinco graus?", "Se a temperatura for de 10 graus, a água congela?"
+  function limiar(texto) {
+    const limpo = String(texto).trim().replace(/[\s?.!]+$/, '').replace(/^(e|mas|então|será que) /i, ''), p = Numeros.intervalo(limpo);
+    if (!p || (p.unidade || 'graus') !== 'graus' || !Interprete.formasDe) return null;
+    const ws = limpo.split(/[\s,]+/);
+    let k = -1, verbo = null;
+    ws.forEach((w, i) => { if (k < 0) { const l = Interprete.formasDe(w).find(x => LADO[x]); if (l) { k = i; verbo = l; } } });
+    if (k < 1 || /^(o|que|quem|quando|porque|onde|como)$/i.test(ws[0]) && /^(que|quem|quando|porque|onde|como)$/i.test(ws[/^o$/i.test(ws[0]) ? 1 : 0])) return null;
+    // O sujeito está logo antes do verbo; antes dele pode vir "não", "pode", "vai" ou a condição
+    let fim = k, negada = false; while (fim > 0 && /^(não|pode|podem|vai|vão|consegue|conseguem|também|já)$/i.test(ws[fim - 1])) { if (/^não$/i.test(ws[fim - 1])) negada = true; fim--; }
+    const virgula = limpo.lastIndexOf(','), antes = ws.slice(0, fim).join(' ');
+    let s = virgula >= 0 && limpo.slice(0, virgula).split(/[\s,]+/).length < fim ? ws.slice(limpo.slice(0, virgula).split(/[\s,]+/).length, fim).join(' ') : antes;
+    if (!s || !Interprete.eNome(s)) return null;
+    s = s.replace(/^(O|A|Os|As) /, x => x.toLowerCase());
+    const resto = ws.slice(k + 1).join(' '), valor = resto && Numeros.intervalo(resto) ? ' ' + resto : '';
+    const ls = limites(semArtigo(s), verbo); if (!ls.length) return null;
+    const perto = ls.filter(l => l.nivel === ls[0].nivel), dizer = l => l.premissas.map(x => PropResponseBuilder.citar(x));
+    const f = Lexico.conjugar(verbo, 'p', /^(os|as) /i.test(s) ? '3p' : '3s'), junta = v => v.length < 2 ? v.join('') : v.slice(0, -1).join(', ') + ' e ' + v.at(-1);
+    const faixa = i => i.min === -Infinity ? `${i.incMax ? `${i.max} ºC ou menos` : `menos de ${i.max} ºC (o próprio ${i.max} não conta)`}` : i.max === Infinity ? `${i.incMin ? `${i.min} ºC ou mais` : `mais de ${i.min} ºC (o próprio ${i.min} não conta)`}` : `${i.min} a ${i.max} ºC`;
+    const sim = perto.find(l => Numeros.dentro(p, l.i)), reserva = perto[0].nivel ? 'Em princípio, ' : '', cap = x => reserva ? x : x.charAt(0).toUpperCase() + x.slice(1);
+    const pr = l => ({ props: l.premissas.slice(0, 6), source: 'inferred' });
+    if (sim) return { ...pr(sim), text: `${reserva}${cap(negada ? 'não' : 'sim')}: ${s} ${f}${valor}, porque ${junta(dizer(sim))}${sim.i.ponto && p.ponto && sim.i.max !== p.max && sim.i.min !== p.min ? `, e isso vale para ${faixa(sim.i)}` : ''}.` };
+    // Fora de um ponto de mudança sabe-se que não; fora de "temperatura negativa" só se sabe que não foi dito
+    const nao = perto.every(l => Numeros.separados(p, l.i)), firme = perto.find(l => l.i.ponto);
+    if (nao && firme) return { ...pr(firme), text: `${reserva}${cap(negada ? 'sim' : 'não')}: ${s} não ${f}${valor}, porque ${junta(dizer(firme))}, e isso vale para ${faixa(firme.i)}.` };
+    const l = perto[0];
+    return { ...pr(l), isUnknown: true, text: nao ? `Não sei ao certo. Sei que ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. O valor da tua pergunta fica de fora.` : `Depende: ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. Só parte dos valores da tua pergunta está aí.` };
+  }
+
   // Ao ensinar: já havia outro número para a mesma coisa?
   function diferente(p) {
-    const q = p.object && p.polarity === 1 && !p.tempo && !p.context && !p.parcial && Numeros.quantidade(p.superficie?.o || p.object);
+    const q = p.object && !p.preposicao && p.polarity === 1 && !p.tempo && !p.context && !p.parcial && Numeros.quantidade(p.superficie?.o || p.object);
     if (!q?.entidade || q.tipo !== 'cardinal') return null;
     return factos(p.predicate, q.entidade).find(f => f.p.id !== p.id && mesma(f.sujeito, p.subject) && f.valor !== q.valor)?.p || null;
   }

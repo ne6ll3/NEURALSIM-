@@ -347,7 +347,7 @@ const PropositionStore = (() => {
   // mesmo conceito que o singular, menos onde o plural é outra coisa.
   const PLURAL_PROPRIO = new Set(['férias','caldas','copas','papas','pénis','rés','melhoras','honorários','tratos','artes','damas']);
   const _nominal = w => { const a = Lexico.analisar(w); return !!a && (a.nome || a.adjectivo); };
-  const _singular = w => { const s = Lexico.singular(w), curto = w.slice(0, -1); return s === w && /[aeiouáéíóúê]s$/.test(w) && !PLURAL_PROPRIO.has(w) && _nominal(curto) && Lexico.singular(curto) === curto ? curto : s === w && w.length > 3 && !Lexico.analisar(w) ? w.replace(/s$/, '') : s; };
+  const _singular = w => { if (w === 'mais' || w === 'menos') return w; const s = Lexico.singular(w), curto = w.slice(0, -1); return s === w && /[aeiouáéíóúê]s$/.test(w) && !PLURAL_PROPRIO.has(w) && _nominal(curto) && Lexico.singular(curto) === curto ? curto : s === w && w.length > 3 && !Lexico.analisar(w) ? w.replace(/s$/, '') : s; };
   const _chaves = new Map();
   function _chave(x) {
     x = String(x || '');
@@ -688,6 +688,18 @@ const PropositionStore = (() => {
     }
     _discurso = Object.assign(Interprete.referentes(lido.afirmacoes), { ultima: lido.ultima });
     const feitas = claims.map(c => _commit(c, opts));
+    self._definicao = null;
+    if (claims.length === lido.afirmacoes.length) for (const d of lido.definicoes || []) {
+      const [genero, ...partes] = feitas.slice(d.inicio, d.fim);
+      if (!genero || genero.conflict) continue;
+      const mesmas = partes.filter((p, i) => { const c = claims[d.inicio + 1 + i]; return !p.conflict && _chave(c.subject) === _chave(claims[d.inicio].subject) && !c.parcial && !c.context; });
+      // Uma segunda definição junta condições à primeira; uma condição corrigida deixa de contar
+      const antes = genero.definicao || { frases: [], partes: [], ilegivel: [], completa: false };
+      genero.definicao = { frases: [...antes.frases.filter(f => f.texto !== d.frase), { texto: d.frase, partes: mesmas.map(p => p.id) }], partes: [...new Set([...antes.partes, ...mesmas.map(p => p.id)])],
+        ilegivel: [...new Set([...antes.ilegivel, ...d.ilegivel])], completa: antes.completa || !d.soNecessaria };
+      _persistProp(genero);
+      self._definicao = { genero, frase: d.frase, condicoes: mesmas, ilegivel: d.ilegivel, soNecessaria: d.soNecessaria };
+    }
     return feitas.find(r => r.conflict) || (feitas.length === 1 ? feitas[0] : { varias: true, props: feitas });
   }
 
@@ -862,7 +874,38 @@ const PropositionStore = (() => {
   function _raciocinio() {
     // O motor guarda os caminhos que já percorreu: só serve até a memória mudar
     return _motor || (_motor = Raciocinio.criar({ chave: _chave, porSujeito: k => _de(_bySubject, k), porObjecto: k => _de(_byPredicate, k),
-      regras: Array.from(_props.values()).filter(p => p.condicoes?.length && _premissa(p)) }));
+      regras: Array.from(_props.values()).filter(p => p.condicoes?.length && _premissa(p)), definicoes: _definicoes(),
+      contrarios: R => Array.from(_props.values()).filter(p => _premissa(p) && !p.condicoes && !p.parcial && !p.context && !p.tempo && p.polarity === -R.polarity && p.predicate === R.predicate && _chave(p.object) === _chave(R.object)) }));
+  }
+  // As frases da definição que continuam inteiras. Se uma condição foi corrigida, diz-se com as que ficaram
+  function definicaoDe(p) {
+    const vale = id => { const x = _props.get(id); return x && _premissa(x); }, fs = p.definicao.frases.filter(f => f.partes.every(vale)).map(f => f.texto);
+    if (fs.length) return fs;
+    const ditas = p.definicao.partes.filter(vale).map(id => PropResponseBuilder.ditoDe(_props.get(id)));
+    return ditas.length ? [`${PropResponseBuilder.propToSentence(p, 'pt').replace(/\.$/, '')} que ${ditas.join(' e ')}`] : [];
+  }
+  // As definições, com as condições que continuam em vigor
+  function _definicoes() {
+    const v = [];
+    for (const p of _props.values()) {
+      if (!p.definicao || !_premissa(p)) continue;
+      const partes = p.definicao.partes.map(id => _props.get(id)).filter(x => x && _premissa(x)); if (!partes.length) continue;
+      v.push({ id: 'def' + p.id, subject: p.object, polarity: 1, facto: p, partes, completa: p.definicao.completa && !p.definicao.ilegivel.length, ilegivel: p.definicao.ilegivel, frases: definicaoDe(p),
+        condicoes: partes.map(x => ({ predicate: x.predicate, object: x.object, relation: x.relation, polarity: x.polarity, preposicao: x.preposicao, tempo: x.tempo, complementos: x.complementos, superficie: x.superficie })) });
+    }
+    return v.map(d => ({ ...d, genero: d.subject, subject: d.facto.subject }));
+  }
+  // O que um facto acabado de ensinar revela sobre as regras que já existiam
+  function avisosDeRegra(p) {
+    const m = _raciocinio(), v = [];
+    if (p.condicoes || p.parcial || p.context) return v;
+    for (const R of _props.values()) {
+      if (!R.condicoes?.length || !_premissa(R)) continue;
+      const contra = R.object ? m.contraExemplos(R).find(x => x.facto.id === p.id || x.premissas.some(q => q.id === p.id)) : null;
+      if (contra) { v.push({ regra: R, contra, nome: nomeDe(contra.k) }); continue; }
+      if (p.polarity === R.polarity && p.predicate === R.predicate && R.object && _chave(p.object) === _chave(R.object)) { const r = m.verificar(_chave(p.subject), R); if (r.falha) v.push({ regra: R, falha: r.falha }); }
+    }
+    return v;
   }
 
   // O que se sabe, ou se conclui, das duas coisas ao mesmo tempo
@@ -900,6 +943,7 @@ const PropositionStore = (() => {
   const nomeDe = k => _de(_bySubject, k).find(p => p.superficie)?.superficie.s || k;
   const membros = (classe, leitura, sinal) => _raciocinio().membros(_chave(classe), _claimDe({ ...leitura, sujeito: leitura.sujeito || { texto: classe, superficie: classe } }, ''), sinal);
   const agentes = (leitura, sinal) => _raciocinio().agentes(_claimDe({ ...leitura, sujeito: { texto: '?', superficie: '?' } }, ''), sinal);
+  const caminho = (x, k) => _raciocinio().acima(_chave(x)).get(k)?.via || [];
   const acima = x => [..._raciocinio().acima(_chave(x)).keys()];
   // As regras com condições que concluem isto, com o sinal pedido, para esta classe ou uma acima
   const regrasDe = (leitura, sinal) => { const c = _claimDe(leitura, ''), s = acima(leitura.sujeito.texto);
@@ -1313,7 +1357,7 @@ const PropositionStore = (() => {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
     runInference, warmup, stats, all, getActiveConflict, teachStructured,
     deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, find, confirmClaim, pending, migrateLegacy,
-    chave: _chave, sobre, conceitos, nomeDe, membros, agentes, acima, regrasDe, ensinados,
+    definicaoDe, avisosDeRegra, chave: _chave, sobre, conceitos, nomeDe, membros, agentes, acima, caminho, regrasDe, ensinados,
     provar, herdados, regraContrariada, excepcaoDe, comum, parecida,
     markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },
     synonyms: SynonymRegistry, // expõe directamente para /why e diagnóstico
@@ -1443,8 +1487,13 @@ const PropResponseBuilder = (() => {
   // Uma regra geral ("os líquidos congelam") dá uma resposta com reserva, e nunca um "sim" categórico
   function presumida(q, g, lang, porque = false) {
     g.premissas.forEach(PropositionStore.markUsed);
+    if (g.definicao) {
+      const D = g.definicao, sim = (g.polaridade === 1) !== !!q.negada, c = conclusao(q, g.polaridade === 1), base = { premissas: g.premissas, veredicto: 0, regras: ['definicao'] }, mais = { source: 'inferred', presumido: g.polaridade };
+      const inicio = porque ? 'Em princípio, ' : `Em princípio, ${sim ? 'sim' : 'não'}${c ? ': ' + c : ''}, `;
+      return pacote(g.polaridade === 1 ? `${inicio}porque cumpre todas as condições da definição: ${razoes(g.premissas.filter(p => p !== D.facto))}.` : `${inicio}porque ${razoes(g.premissas)}.`, base, mais);
+    }
     const sim = (g.polaridade === 1) !== !!q.negada, c = conclusao(q, g.polaridade === 1);
-    const fora = [...new Set((g.noO || !g.no ? [] : PropositionStore.membros(g.no, q, -g.polaridade)).map(m => m.nome))].slice(0, 3);
+    const fora = [...new Set((g.noO || !g.no ? [] : g.duvidosa ? [] : PropositionStore.membros(g.no, q, -g.polaridade)).map(m => m.nome))].slice(0, 3);
     return pacote(`Em princípio, ${porque ? '' : `${sim ? 'sim' : 'não'}${c ? ': ' + c : ''}, `}porque ${razoes(g.premissas)}. É uma regra geral e pode haver excepções${fora.length ? ` (já conheço: ${enumerar(fora.map(inicioMinusculo))})` : ''}.`,
       { premissas: g.premissas, veredicto: 0, regras: ['geral'] }, { source: 'inferred', presumido: g.polaridade });
   }
@@ -1497,10 +1546,28 @@ const PropResponseBuilder = (() => {
   const varias = rs => rs.some(r => !r) ? null
     : { ...(rs.find(r => r.isUnknown) || rs[0]), text: [...new Set(rs.map(r => r.text))].join(' '), props: rs.flatMap(r => r.props || []).slice(0, 6) };
 
+  const condicaoDita = (x, plural) => x.classe ? `é ${x.classe}` : [x.polarity === -1 ? 'não' : '', (!plural && !x.tempo && Lexico.conjugar(x.predicate, 'p', '3s')) || x.superficie.v, x.superficie.o, ...(x.complementos || [])].filter(Boolean).join(' ');
+  // O que se acabou de ensinar não condiz com uma regra anterior: diz-se já, para a pessoa a poder corrigir
+  function avisos(p) {
+    return PropositionStore.avisosDeRegra(p).slice(0, 2).map(a => a.contra
+      ? ` Isto mostra que a regra "${propToSentence(a.regra, 'pt').replace(/\.$/, '')}" não vale sempre: ${inicioMinusculo(a.nome)} cumpre as condições e é uma excepção. Passo a usá-la só com reserva. Falta-lhe alguma condição?`
+      : ` Repara que a tua regra "${propToSentence(a.regra, 'pt').replace(/\.$/, '')}" tem a condição "${condicaoDita(a.falha)}", que aqui não se verifica. Se essa condição não é precisa, ensina a regra sem ela.`).join('');
+  }
+  function definicaoDita(d) {
+    const n = d.condicoes.length;
+    return `${d.frase.replace(/\.$/, '')}. Guardei a definição inteira, com ${n} ${n === 1 ? 'condição' : 'condições'}: ${enumerar(d.condicoes.map(p => condicaoDita(p)))}.${d.soNecessaria ? ' São condições necessárias: sem elas não é, mas só com elas não posso concluir que é.' : ''}${d.ilegivel.length ? ` Não percebi esta parte, e por isso não a uso para concluir: "${d.ilegivel.join('"; "')}". Podes explicá-la noutra frase.` : ''}`;
+  }
+
   // "Marte seria um planeta se tivesse lua": a regra que quase se aplica, e o que falta saber
   const quaseRegra = (q, s) => {
-    const falta = s.falta.map(x => x.classe ? `é ${x.classe}` : [x.polarity === -1 ? 'não' : '', (!q.sujeito.plural && Lexico.conjugar(x.predicate, 'p', '3s')) || x.superficie.v, x.superficie.o, ...(x.complementos || [])].filter(Boolean).join(' '));
+    const falta = s.falta.map(x => x.classe && s.regra.partes ? `é ${s.regra.facto.superficie?.o || x.classe}` : condicaoDita(x, q.sujeito.plural));
     s.premissas.forEach(PropositionStore.markUsed);
+    if (s.falha) return desconhecido(`Não sei. A regra que me ensinaste (${citar(s.regra)}) não se aplica aqui, porque falta esta condição: "${condicaoDita(s.falha, q.sujeito.plural)}". Mas isso, só por si, não prova que a resposta seja não.`, [s.regra, ...s.premissas]);
+    if (s.regra.partes) {
+      const D = s.regra, inteiro = D.frases.at(-1).replace(/\.$/, '');
+      if (!falta.length) return desconhecido(`Não sei ao certo. ${q.sujeito.superficie} cumpre as condições que conheço, mas ${D.ilegivel.length ? `há uma parte da definição que não percebi: "${D.ilegivel.join('"; "')}"` : 'são só necessárias, e não chegam para concluir'}.`, [D.facto, ...D.partes].slice(0, 6));
+      return desconhecido(`Ainda não sei. A definição que me ensinaste é: "${inteiro}". Falta-me saber se ${q.sujeito.superficie} ${enumerar(falta)}.`, [D.facto, ...s.premissas].slice(0, 6));
+    }
     return desconhecido(`Ainda não sei. Ensinaste-me que ${citar(s.regra)}. Falta-me saber se ${q.sujeito.superficie} ${enumerar(falta)}.`, [s.regra, ...s.premissas]);
   };
 
@@ -1544,7 +1611,9 @@ const PropResponseBuilder = (() => {
     _dito = null;
     let r = responder(x.texto, lang);
     if (!r || r.isUnknown) {
-      const outra = oQueAcontece(x.texto) || Interprete.outrasFormas(x.texto).map(t => [t, responder(t, lang)]).filter(([, o]) => o && !o.isUnknown).map(([t, o]) => { if (!x.porque) lembrar(t); return o; }).at(-1);
+      const formas = Interprete.outrasFormas(x.texto).map(t => [t, responder(t, lang)]);
+      if (!r) r = formas.map(f => f[1]).filter(Boolean).at(-1) || null;   // percebida, mas sem resposta: não se troca por um facto parecido
+      const outra = oQueAcontece(x.texto) || formas.filter(([, o]) => o && !o.isUnknown).map(([t, o]) => { if (!x.porque) lembrar(t); return o; }).at(-1);
       if (outra) r = outra;
     }
     if (_dito && !x.porque) lembrar(_dito);
@@ -1621,6 +1690,8 @@ const PropResponseBuilder = (() => {
       const props = [...new Set(achados.flat())], p = selectBest(props) || props[0];
       PropositionStore.markUsed(p);
       const duas = achados.length > 1 && achados[0].some(x => !achados[1].includes(x)) && achados[1].some(x => !achados[0].includes(x));
+      const def = props.find(p => p.definicao && PropositionStore.definicaoDe(p).length && abertas.some(q => q.verbo.lema === 'ser'));
+      if (def) return { text: [...PropositionStore.definicaoDe(def).map(f => f.replace(/\.?$/, '.')), ...props.filter(p => p !== def).slice(0, 2).map(p => propToSentence(p, lang))].join(' '), props: props.slice(0, 3), confidence: Math.max(0.5, p.confidence), source: p.source, relation: p.relation, propId: p.id };
       const text = (duas ? 'A pergunta pode ser lida de duas maneiras. ' : '') + (duas ? achados.map(a => dizer(a)).join(' ') : dizer(props));
       return { text, props: props.slice(0, 3), confidence: Math.max(0.5, p.confidence), source: p.source, relation: p.relation, propId: p.id };
     }
@@ -1700,7 +1771,9 @@ const PropResponseBuilder = (() => {
       const nota = novas.length ? ` Guardei "${novas.join('", "')}" tal como escreveste, porque não conheço ${novas.length > 1 ? 'essas palavras' : 'essa palavra'}.` : '';
       const p = self._ensinadas[0];
       lembrar(propToSentence(p, lang));
-      return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang) + excepcao(PropositionStore.excepcaoDe(p)) + outroNumero(p, lang)).join(' ') + nota, props: self._ensinadas,
+      const d = self._definicao;
+      if (d) return { text: definicaoDita(d) + d.condicoes.map(avisos).join('') + nota, props: self._ensinadas, confidence: Math.max(0.5, p.confidence), confianca: p.confidence, source: p.source, relation: p.relation, propId: p.id };
+      return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang) + excepcao(PropositionStore.excepcaoDe(p)) + outroNumero(p, lang) + avisos(p)).join(' ') + nota, props: self._ensinadas,
         confidence: Math.max(0.5, p.confidence), confianca: p.confidence, source: p.source, relation: p.relation, propId: p.id };
     }
     if (self._operacao === 'perguntar') {
@@ -1719,6 +1792,9 @@ const PropResponseBuilder = (() => {
 
     const sentence = propToSentence(best, lang);
     if (!sentence) return null;
+
+    // Uma pergunta que não foi percebida não recebe um facto parecido como se fosse a resposta
+    if (self._operacao === 'perguntar') return desconhecido('Não percebi bem a pergunta. O que sei sobre o tema: ' + sentence, [best]);
 
     // Para questões, pode adicionar uma segunda proposição relacionada
     // FIX: agora valida que a segunda proposição tem objecto real e não é
@@ -1748,7 +1824,7 @@ const PropResponseBuilder = (() => {
     };
   }
 
-  return { build, propToSentence, selectBest, ditoDe, oQueAcontece };
+  return { build, propToSentence, selectBest, citar, ditoDe, oQueAcontece };
 })();
 
 // Uma frase que não foi percebida não é guardada, e a pessoa fica a saber porquê
@@ -1811,6 +1887,7 @@ function explicarLeitura(l, texto) {
       self._respostaOperacao = null;
       self._lastTaughtProp = null;
       self._lastConflict   = null;
+      self._definicao = null;
       self._entrada = inputStr; self._leitura = null; self._ensinadas = null;
 
       if (op.operacao === 'ensinar') {

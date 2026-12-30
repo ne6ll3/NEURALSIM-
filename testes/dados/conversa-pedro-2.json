@@ -34,5 +34,5 @@
 ["Os pinguins voam?", ["^Não", "excepção"]],
 ["Porque?", ["ensinado", "excepção"]],
 ["O avião tem asas.", []],
-["O avião voa?", ["^Sim"]]
+["O avião voa?", ["^Em princípio, sim"]]
 ]}

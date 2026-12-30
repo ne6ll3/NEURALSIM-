@@ -70,9 +70,11 @@ Campos novos em cada facto, sem mudar o esquema da base de dados: `preposicao`, 
 - A comparação ignora plural e maiúsculas. O facto mantém a forma original.
 - Uma frase com duas leituras, um pronome sem referente ou uma palavra sem lugar **não é guardada**, e a resposta diz porquê.
 
+- "X é um Y que faz Z" são duas afirmações: "X é um Y" e "X faz Z". As outras frases com "que" não são guardadas, porque nelas quem age pode ser outro.
+
 ### O que o intérprete não lê
 
-Frases com "que", "quem" ou "cujo" no meio, ordens, e verbos que não estejam no léxico. Não resolve o sentido de uma palavra
+Frases com "quem" ou "cujo" no meio, ordens, e verbos que não estejam no léxico. Não resolve o sentido de uma palavra
 com vários significados ("banco"), nem distingue a posse da matéria em "de". Em todos estes casos guarda a frase como foi dita ou não guarda.
 
 ## Como o agente raciocina (Fase 3)

@@ -271,6 +271,14 @@ const CASOS = [
     await a.reabrir(); v.push(await c());
     return [v[0] === v[1] && v[1] === v[2] && v[3] > v[2] && v[3] === v[4] && v[4] === v[5] && v[5] < 1, `uma vez ${v[0]}; 5 perguntas e 5 repetições ${v[1]}; ficheiro sem origem ${v[2]}; outra fonte ${v[3]}; a mesma outra vez ${v[4]}; ao reabrir ${v[5]}`];
   })],
+  ['conversa_do_pedro', 'raciocinio', () => com(async a => {
+    const mal = [], { linhas } = require('./dados/conversa-pedro.json');
+    for (const [frase, padroes] of linhas) {
+      const { texto } = await a.perguntar(frase); await a.inferir();
+      if (/^Não guardei/.test(texto) || !texto || !padroes.every(p => new RegExp(p).test(texto))) mal.push(`"${frase}" → "${texto}"`);
+    }
+    return [mal.length === 0, `${linhas.length - mal.length}/${linhas.length} respostas${mal.map(m => '; ' + m).join('')}`];
+  })],
   ['pagina_em_varios_ecras', 'interface', () => require('./ecras').verificarEcras()],
 ];
 

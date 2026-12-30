@@ -17,7 +17,7 @@ const MAX_ACTIV  = 150;
 
 // ── Worker bootstrap ──────────────────────────────────────────────────────────
 const LEXICO = ['lexico-pt-dados', 'lexico-pt-angola'];
-const PATCHES = ['lexico', 'interprete', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity',
+const PATCHES = ['lexico', 'interprete', 'raciocinio', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity',
   'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => 'aio-patch-' + n);
 let modoSeguro = false;
 

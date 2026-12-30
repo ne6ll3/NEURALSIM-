@@ -327,10 +327,12 @@ const CommandParser = (() => {
       if (last.isConflict) parts.push('Reconheci um CONFLITO com uma crença existente.');
       if (last.props?.length > 0) {
         parts.push('Proposições usadas: ' + last.props.map(p =>
-          `"${p.subject}${p.qualifier?' de '+p.qualifier:''} ${p.polarity===-1?'não ':''}${p.relationLabel} ${p.object}"${p.context?' [contexto: '+p.context+']':''} (${p.source}, conf:${Math.round(p.confidence*100)}%${p.disputed?', DISPUTADA':''})`
+          `"${p.subject}${p.qualifier?' de '+p.qualifier:''} ${p.polarity===-1?'não ':''}${p.relationLabel}${p.object?' '+p.object:''}"${p.context?' [contexto: '+p.context+']':''} (${p.source==='inferred'?'inferido':'ensinado'}, conf:${Math.round(p.confidence*100)}%${p.disputed?', DISPUTADA':''})`
         ).join(' | '));
       }
-      if (last.source) parts.push('Fonte: ' + last.source);
+      if (last.regras?.length) parts.push(`Regra: ${last.regras.map(r => CATALOGO[r].nome).join(', ')}. Confiança da conclusão: ${Math.round(last.confianca * 100)}%.`);
+      if (last.source && last.source !== 'none') parts.push('Fonte: ' + ({ taught: 'ensinado', inferred: 'inferido', conflict: 'contradição' }[last.source] || last.source));
+      else if (last.isUnknown) parts.push('Não chegam para concluir.');
       return parts.join(' ') || 'Sem detalhes adicionais.';
     }
 
@@ -361,7 +363,9 @@ const CommandParser = (() => {
       ].filter(Boolean).join(', ');
       const ctxNote  = p.context   ? ` [contexto: ${p.context}]`     : '';
       const qualNote = p.qualifier ? ` de ${p.qualifier}` : '';
-      return `"${p.subject}${qualNote} ${neg}${p.relationLabel} ${p.object}"${ctxNote} conf:${Math.round(p.confidence*100)}%${flags ? ' ['+flags+']' : ''}`;
+      const origens = p.source === 'taught' ? (p.fontes || []).filter(f => f !== 'revisão explícita').length : 0;
+      const fontes = origens ? `, ${origens} fonte${origens > 1 ? 's' : ''}${p.fontes.length > origens ? ' e revisto' : ''}` : '';
+      return `"${p.subject}${qualNote} ${neg}${p.relationLabel}${p.object ? ' ' + p.object : ''}"${ctxNote} conf:${Math.round(p.confidence*100)}%${fontes}, usado ${p.fireCount || 0}x${flags ? ' ['+flags+']' : ''}`;
     });
 
     return `Sobre "${target}": ` + lines.join(' | ');

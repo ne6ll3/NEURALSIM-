@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path');
 const { correrDev, resumir, emParalelo } = require('./executar'), { guiaDeEnsino } = require('./criticos');
 const { criarAgente } = require('./lib/adaptador');
-// O léxico e o intérprete ficam de fora: sem eles o "propositions" não lê frases e o Lab entra em modo seguro
+// O léxico, o intérprete e o raciocínio ficam de fora: sem eles o "propositions" não funciona e o Lab entra em modo seguro
 const PATCHES = ['context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => `aio-patch-${n}.js`);
 
 // Comandos que o conjunto de perguntas não exercita

@@ -280,8 +280,34 @@ const PropositionStore = (() => {
       desconhecidas:  opts.desconhecidas || [], // palavras guardadas como foram escritas
       superficie:     opts.superficie || null,  // { s, v, o, neg } tal como a pessoa disse
       frase:          opts.frase || null,
+      // Quem o afirmou, sem repetições, e a qualidade do que foi dito (0 a 1).
+      // A confiança sai daqui; fireCount conta o uso e não entra na conta.
+      fontes:         opts.fontes || null,
+      qualidade:      opts.qualidade ?? 1,
+      regra:          opts.regra || null,   // regra do catálogo, nas conclusões
       history:        [],   // mudanças de estado: { ts, de, para, motivo, confianca }
     };
+  }
+
+  // ── CONFIANÇA ───────────────────────────────────────────────────────────────
+  // c = qualidade · n / (n + m + k), com n fontes independentes a favor e m
+  // contra. Uma pessoa a dizer dez vezes o mesmo é uma fonte só. Rever um facto
+  // de propósito (/correct, /confirmar) conta uma vez como verificação.
+  // k é um ponto de partida experimental: com 0,25, uma fonte dá 80%.
+  const K_CONFIANCA = 0.25;
+  const FONTE_PESSOA = 'utilizador', FONTE_REVISAO = 'revisão explícita';
+  const _fontes = p => p?.fontes?.length || 1;
+  function _reavaliar(p) {
+    const contra = p.epistemic === 'contestado' && _props.get(p.conflictsWith);
+    const n = _fontes(p), m = contra ? _fontes(contra) : 0;
+    p.confidence = +((p.qualidade ?? 1) * n / (n + m + K_CONFIANCA)).toFixed(3);
+    return p;
+  }
+  function _novaFonte(p, fonte) {
+    p.fontes = p.fontes || [FONTE_PESSOA];
+    if (p.fontes.includes(fonte)) return false;
+    p.fontes.push(fonte);
+    return true;
   }
 
   function _usable(p) {
@@ -313,7 +339,11 @@ const PropositionStore = (() => {
 
   // Chave de comparação: sem maiúsculas, com cada nome conhecido no singular
   // Só para comparar: uma palavra desconhecida também conta no plural
-  const _singular = w => { const s = Lexico.singular(w); return s === w && w.length > 3 && !Lexico.analisar(w) ? w.replace(/s$/, '') : s; };
+  // O léxico traz alguns plurais como palavras próprias ("mamíferos", "felinos"). São o
+  // mesmo conceito que o singular, menos onde o plural é outra coisa.
+  const PLURAL_PROPRIO = new Set(['férias','caldas','copas','papas','pénis','rés','melhoras','honorários','tratos','artes','damas']);
+  const _nominal = w => { const a = Lexico.analisar(w); return !!a && (a.nome || a.adjectivo); };
+  const _singular = w => { const s = Lexico.singular(w), curto = w.slice(0, -1); return s === w && /[aeiouáéíóúê]s$/.test(w) && !PLURAL_PROPRIO.has(w) && _nominal(curto) && Lexico.singular(curto) === curto ? curto : s === w && w.length > 3 && !Lexico.analisar(w) ? w.replace(/s$/, '') : s; };
   const _chaves = new Map();
   function _chave(x) {
     x = String(x || '');
@@ -371,7 +401,7 @@ const PropositionStore = (() => {
       : !(p.parcial && c.parcial) && (!!p.parcial === !!c.parcial || /^(todos|nenhum)$/.test((p.parcial ? c : p).quantificador || ''));
     return Array.from(ids).map(id => _props.get(id)).filter(p => p && p.state !== 'archived' && mesmoAlcance(p) &&
       (p.preposicao || null) === (c.preposicao || null) && (p.tempo || null) === (c.tempo || null) && extras(p) === extras(c) &&
-      familia(p.relation) === familia(c.relation.code) &&
+      familia(p.relation) === familia(c.relation.code) && Raciocinio.quantoDe(p) === Raciocinio.quantoDe(c) &&
       (p.relation === c.relation.code || p.polarity !== c.polarity) &&
       (p.context || '').toLowerCase() === (c.context || '').toLowerCase() &&
       (p.qualifier || '').toLowerCase() === (c.qualifier || '').toLowerCase() &&
@@ -383,6 +413,7 @@ const PropositionStore = (() => {
       polarity: c.polarity, psiSubject: c.psiSubject, psiObject: c.psiObject,
       context: c.context, qualifier: c.qualifier, preposicao: c.preposicao, quantificador: c.quantificador, parcial: c.parcial,
       tempo: c.tempo, complementos: c.complementos, desconhecidas: c.desconhecidas, superficie: c.superficie, frase: c.frase });
+    if (prop.fontes) _reavaliar(prop);
     _props.set(prop.id, prop);
     _index(prop);
     _persistProp(prop);
@@ -393,28 +424,33 @@ const PropositionStore = (() => {
   // teach() e teachStructured().
   // opts.correction: instrução explícita, vence o que lhe é oposto.
   // opts.hypothesis: fica pendente e não afecta mais nada.
+  // opts.fonte: de onde vem a afirmação, quando não é da pessoa que escreve.
   function _commit(c, opts = {}) {
     const claims = _sameClaim(c);
     const same   = claims.find(p => p.polarity === c.polarity);
     const opposed = claims.filter(p => p.polarity !== c.polarity);
-    const base   = { confidence: opts.confidence || 1.0, source: 'taught', cycle: opts.cycle || 0 };
+    const fonte = opts.fonte || FONTE_PESSOA, qualidade = opts.confidence || 1.0;
+    const base   = { confidence: 1, qualidade, source: 'taught', cycle: opts.cycle || 0, fontes: [fonte] };
+    const novo   = extra => { const p = _add(c, { ...base, fontes: extra ? [fonte, extra] : [fonte] }); return p; };
 
     if (opts.hypothesis) {
       return same || _add(c, { ...base, source: 'hypothesis', confidence: 0.3, verified: false,
-        epistemic: 'pendente', pendingReason: 'hipótese por confirmar' });
+        epistemic: 'pendente', pendingReason: 'hipótese por confirmar', fontes: null });
     }
 
     const confirm = (p, motivo) => {
-      p.source = 'taught'; p.verified = true; p.quarantined = false; p.derivedFrom = null;
+      if (p.source !== 'taught') p.fontes = [fonte];
+      p.source = 'taught'; p.verified = true; p.quarantined = false; p.derivedFrom = null; p.regra = null;
       p.state = 'active'; p.deprecatedAt = null; p.supersededBy = null;
-      p.confidence = base.confidence;
+      p.qualidade = qualidade;
+      _novaFonte(p, fonte); if (opts.correction) _novaFonte(p, FONTE_REVISAO);
       _setState(p, 'ensinado', motivo);
+      _reavaliar(p); _persistProp(p);
       return p;
     };
 
     if (opts.correction) {
-      const prop = same ? (_usable(same) && same.epistemic === 'ensinado' ? same : confirm(same, 'correcção explícita'))
-                        : _add(c, base);
+      const prop = !same ? novo(FONTE_REVISAO) : confirm(same, 'correcção explícita');
       opposed.filter(p => p.epistemic !== 'corrigido').forEach(p => api.disputeProp(p, prop.id));
       return prop;
     }
@@ -427,7 +463,7 @@ const PropositionStore = (() => {
 
     if (rivals.length > 0) {
       const rival = rivals[0];
-      const mine  = same || _add(c, base);
+      const mine  = same || novo();
       const nova  = rival.epistemic !== 'contestado' || mine.epistemic !== 'contestado';
       if (nova) {
         // As duas afirmações ficam guardadas, com a sua origem e confiança.
@@ -435,6 +471,7 @@ const PropositionStore = (() => {
         for (const [p, q] of [[rival, mine], [mine, rival]]) {
           _setState(p, 'contestado', 'afirmação oposta por esclarecer');
           p.conflictsWith = q.id;
+          _reavaliar(p); // a confiança anterior fica no histórico
           _persistProp(p);
           _suspendDependents(p.id, 'premissa contestada');
         }
@@ -449,10 +486,12 @@ const PropositionStore = (() => {
       _suspendDependents(p.id, 'premissa suspensa');
     });
 
-    if (!same) return _add(c, base);
+    if (!same) return novo();
     if (!_usable(same) || same.source !== 'taught') return confirm(same, 'ensinado por uma pessoa');
 
-    // Repetir a mesma frase não é evidência nova: conta o uso, não a confiança
+    // Repetir a mesma frase não é evidência nova: conta o uso, não a confiança.
+    // Só uma fonte diferente a faz subir.
+    if (_novaFonte(same, fonte)) _reavaliar(same);
     same.fireCount++;
     same.lastUsed = Date.now();
     _persistProp(same);
@@ -797,76 +836,82 @@ const PropositionStore = (() => {
     const result = _commit({ subject, object, relation: relationObj, polarity, psiSubject, psiObject,
       context: entry.context || null, qualifier: entry.qualifier || null }, {
       confidence: entry.strength != null ? Math.max(0, Math.min(1, entry.strength)) : (opts.defaultConfidence || 1.0),
-      cycle: opts.cycle || 0,
+      cycle: opts.cycle || 0, fonte: opts.fonte,
     });
     if (result.conflict) return { ok: false, conflict: true, existingProp: result.existingProp };
     return { ok: true, prop: result };
   }
 
-  // ── REGRAS DE INFERÊNCIA ───────────────────────────────────────────────────
-  // "A r1 B" + "B r2 C" → "A r3 C". Só regras válidas; o catálogo completo,
-  // com excepções e propriedades não herdáveis, pertence à fase 3.
-  // - A primeira premissa tem de ser afirmativa: de "o tubarão não é mamífero"
-  //   nada se conclui sobre o que o mamífero é.
-  // - A segunda só pode ser negativa quando A pertence à classe B.
-  const CLASSE = ['IS', 'CATEGORY'];
-  const TRANSITIVAS = ['CAUSES', 'PART_OF', 'CONTAINS', 'REQUIRES', 'ENABLES'];
-  function ruleFor(a, b) {
-    if (a.polarity !== 1) return null;
-    if (CLASSE.includes(a.relation)) {
-      if (CLASSE.includes(b.relation)) return a.relation === 'IS' && b.relation === 'IS' ? 'IS' : 'CATEGORY';
-      return b.relation === 'HAS' ? 'HAS' : null;
-    }
-    return b.polarity === 1 && a.relation === b.relation && TRANSITIVAS.includes(a.relation) ? a.relation : null;
+  // ── RACIOCÍNIO ─────────────────────────────────────────────────────────────
+  // As regras estão em aio-patch-raciocinio.js. Aqui só se decide que factos
+  // servem de premissa, e o que se guarda das conclusões.
+  const _premissa = p => _usable(p) && p.source === 'taught' && p.confidence >= 0.3;
+  const _de = (indice, k) => Array.from(indice.get(k) || [], id => _props.get(id)).filter(_premissa);
+  let _motor = null;
+  function _raciocinio() {
+    // O motor guarda os caminhos que já percorreu: só serve até a memória mudar
+    return _motor || (_motor = Raciocinio.criar({ chave: _chave, porSujeito: k => _de(_bySubject, k), porObjecto: k => _de(_byPredicate, k) }));
+  }
+
+  // A pessoa já disse que esta afirmação estava errada?
+  const _rejeitada = c => _sameClaim(c).find(p => p.polarity === c.polarity && p.epistemic === 'corrigido');
+
+  // Responde a uma afirmação lida de uma pergunta (ver Interprete.perguntar)
+  function provar(leitura) {
+    const c = _claimDe(leitura, ''), r = _raciocinio().provar(c);
+    if (r.directo) return r;
+    const errada = !c.quantificador && (_rejeitada({ ...c, polarity: 1 }) || _rejeitada({ ...c, polarity: -1 }));
+    return errada ? { veredicto: -errada.polarity, corrigida: errada, certa: _props.get(errada.supersededBy), premissas: [errada], regras: [], confianca: 0.5 } : r;
+  }
+  const herdados = leitura => {
+    const h = _raciocinio().herdados(_claimDe(leitura, ''));
+    return { ...h, certos: h.certos.filter(({ p }) => !_rejeitada({ ...p, subject: _pessoa(leitura.sujeito), relation: { code: p.relation } })) };
+  };
+
+  // Uma conclusão a partir de duas premissas. Só fica guardada se o motor, que vê
+  // também as excepções e o que lhe é contrário, chegar ao mesmo.
+  function _conclusao(propA, propB) {
+    const code = Raciocinio.compor(propA, propB);
+    if (!code || !propB.object || _chave(propA.subject) === _chave(propB.object)) return null;
+    const relation = RelationTypes[code] || { code, label: propB.relationLabel };
+    const c = { subject: propA.subject, predicate: code === 'IS' || code === 'CATEGORY' ? propA.predicate : propB.predicate, object: propB.object, relation,
+      polarity: propB.polarity, psiSubject: propA.psiSubject, psiObject: propB.psiObject, context: null, qualifier: null,
+      preposicao: code === propB.relation ? propB.preposicao : null,
+      superficie: propA.superficie && propB.superficie && { ...propA.superficie, v: relation.code === 'IS' ? propA.superficie.v : propB.superficie.v, o: propB.superficie.o, neg: propB.polarity === -1 ? 'não' : '' } };
+    const r = _raciocinio().provar(c);
+    return r.veredicto === c.polarity && !r.directo && r.premissas.length ? { c, r } : null;
   }
 
   function _infer(propA, propB) {
-    const code = ruleFor(propA, propB);
-    if (!code || !propB.object) return null;
-    // uma regra geral não sai de um caso particular, passado ou incompleto
-    if ([propA, propB].some(p => p.context || p.qualifier || p.parcial || p.tempo || p.complementos?.length)) return null;
-    if (_chave(propA.subject) === _chave(propB.object)) return null; // ciclo
-
-    let confidence = propA.confidence * propB.confidence * (propB.polarity === -1 ? 0.6 : 0.7);
-
+    const x = _conclusao(propA, propB);
+    if (!x) return null;
+    const { c, r } = x;
+    let confidence = r.confianca;
     // Mais cautela quando a conclusão ecoa um erro já corrigido por uma pessoa
     let antiPatternFlag = null;
     if (typeof AntiPatternRegistry !== 'undefined' && AntiPatternRegistry.checkAgainstHistory) {
-      const check = AntiPatternRegistry.checkAgainstHistory({ subject: propA.subject, object: propB.object, relation: code });
+      const check = AntiPatternRegistry.checkAgainstHistory({ subject: c.subject, object: c.object, relation: c.relation.code });
       if (check && check.matched) {
         confidence *= 0.5;
         antiPatternFlag = { failureRef: check.failure, subjSim: check.subjSim, objSim: check.objSim };
       }
     }
     if (confidence < 0.3) return null;
-
-    const c = { subject: propA.subject, predicate: propA.predicate, object: propB.object, relation: RelationTypes[code],
-      polarity: propB.polarity, psiSubject: propA.psiSubject, psiObject: propB.psiObject, context: null, qualifier: null,
-      preposicao: code === propB.relation ? propB.preposicao : null,
-      superficie: propA.superficie && propB.superficie && { ...propA.superficie, v: CLASSE.includes(code) ? propA.superficie.v : propB.superficie.v, o: propB.superficie.o, neg: propB.polarity === -1 ? 'não' : '' } };
-    const OPOSTAS = 'conclusões opostas';
-    const claims  = _sameClaim(c);
-    const same    = claims.find(p => p.polarity === c.polarity);
-    const opposed = claims.filter(p => p.polarity !== c.polarity);
-    // O que uma pessoa disse, ou ainda não esclareceu, nunca é contrariado aqui
-    if (opposed.some(p => p.epistemic === 'ensinado' || p.epistemic === 'contestado' || p.pendingReason === OPOSTAS)) return null;
-
-    const premissas = { derivedFrom: [propA.id, propB.id], confidence: +confidence.toFixed(3) };
+    // O que uma pessoa disse, corrigiu ou ainda não esclareceu nunca é repetido nem contrariado aqui
+    const claims = _sameClaim(c), dados = { derivedFrom: r.premissas.map(p => p.id), regra: r.regras[0], confidence: +confidence.toFixed(3) };
+    if (claims.some(p => p.source !== 'inferred' || p.epistemic === 'corrigido')) return null;
+    claims.filter(p => p.polarity !== c.polarity && p.epistemic === 'inferido').forEach(p => _setState(p, 'pendente', 'deixou de se seguir das premissas'));
+    const same = claims.find(p => p.polarity === c.polarity);
     if (same) {
       // Reactiva uma conclusão suspensa que voltou a ter premissas; o resto fica como está
-      if (same.source !== 'inferred' || same.epistemic !== 'pendente' || same.quarantined) return null;
-      Object.assign(same, premissas);
+      if (same.epistemic !== 'pendente' || same.quarantined || same.state !== 'active') return null;
+      Object.assign(same, dados);
       _setState(same, 'inferido', 'premissas confirmadas de novo');
       return same;
     }
-
-    const rival = opposed.find(p => p.epistemic === 'inferido');
-    if (rival) { _setState(rival, 'pendente', OPOSTAS); _suspendDependents(rival.id, 'premissa suspensa'); }
-
-    const prop = _add(c, { ...premissas, source: 'inferred', cycle: propA.cycle, verified: false,
-      ...(rival ? { epistemic: 'pendente', pendingReason: OPOSTAS } : {}) });
+    const prop = _add(c, { ...dados, source: 'inferred', cycle: propA.cycle, verified: false });
     if (antiPatternFlag) { prop.antiPatternFlag = antiPatternFlag; _persistProp(prop); }
-    return rival ? null : prop;
+    return prop;
   }
 
   // Busca proposições sobre um sujeito — por defeito, só as utilizáveis
@@ -1063,7 +1108,13 @@ const PropositionStore = (() => {
   // depois de cada correcção.
   function runInference() {
     let newInferences = 0;
-    const base = Array.from(_props.values()).filter(p => _usable(p) && p.source === 'taught' && p.confidence > 0.5 && p.object);
+    // Uma excepção ensinada depois retira a conclusão que deixou de ser válida
+    for (const p of _props.values()) {
+      if (p.source !== 'inferred' || !_usable(p)) continue;
+      const r = _raciocinio().provar({ ...p, quantificador: null, relation: { code: p.relation } });
+      if (r.veredicto !== p.polarity) _setState(p, 'pendente', 'deixou de se seguir das premissas');
+    }
+    const base = Array.from(_props.values()).filter(p => _premissa(p) && p.object && !p.context && !p.qualifier && !p.parcial && !p.tempo && !p.complementos?.length);
     const bySubj = new Map();
     for (const p of base) {
       const k = _chave(p.subject);
@@ -1107,7 +1158,7 @@ const PropositionStore = (() => {
       const contra = _sameClaim({ ...p, relation: RelationTypes[p.relation] || RelationTypes.UNKNOWN })
         .some(q => q.source === 'taught' && q.polarity !== p.polarity && q.epistemic !== 'corrigido' && !q.quarantined);
       if (!a || !b || !_usable(a) || !_usable(b)) quarantine(p, 'conclusão sem premissas válidas');
-      else if (ruleFor(a, b) !== p.relation) quarantine(p, 'regra de inferência inválida');
+      else if (Raciocinio.compor(a, b) !== p.relation) quarantine(p, 'regra de inferência inválida');
       else if (contra) quarantine(p, 'contraria um facto ensinado');
       else if (vistas.has(chave)) quarantine(p, 'conclusão repetida');
       else { vistas.add(chave); _persistProp(p); }
@@ -1120,6 +1171,7 @@ const PropositionStore = (() => {
   // Antes deste fix, esta função nunca persistia nada — o PropositionStore
   // inteiro vivia só em memória e desaparecia a cada reload do worker.
   async function _persistProp(prop) {
+    if (prop.source !== 'inferred') _motor = null; // mudou a memória de onde saem as premissas
     try {
       await DB.open();
       await DB.propositions.put(prop);
@@ -1137,6 +1189,12 @@ const PropositionStore = (() => {
       await DB.open();
       const stored = await DB.propositions.toArray();
       stored.forEach(p => {
+        // Gravado antes de haver fontes: foi uma pessoa que o disse. O valor antigo
+        // (1, ou a força dada em /mean) passa a ser a qualidade. Só em memória, até ser reescrito.
+        if (p.source === 'taught' && !p.fontes) {
+          p.fontes = [FONTE_PESSOA]; p.qualidade = p.confidence;
+          if (_usable(p) || p.epistemic === undefined) _reavaliar(p);
+        }
         _props.set(p.id, p);
         _index(p);
         if (p.id) {
@@ -1179,6 +1237,7 @@ const PropositionStore = (() => {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
     runInference, warmup, stats, all, getActiveConflict, teachStructured,
     deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, find, confirmClaim, pending, migrateLegacy,
+    provar, herdados,
     markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },
     synonyms: SynonymRegistry, // expõe directamente para /why e diagnóstico
     get size() { return _props.size; },
@@ -1225,7 +1284,7 @@ const PropResponseBuilder = (() => {
 
     // Filtra proposições verificadas ou ensinadas
     let safe = relevantProps.filter(p =>
-      p.source === 'taught' || (p.source === 'inferred' && p.confidence > 0.6)
+      p.source === 'taught' || p.source === 'inferred'
     );
 
     if (safe.length === 0) return null;
@@ -1276,26 +1335,86 @@ const PropResponseBuilder = (() => {
     };
   }
 
+  // ── Sim, não ou não sei, com as premissas e a regra ─────────────────────────
+  const citar = p => { // a meio de uma frase, só os nomes próprios mantêm a maiúscula
+    const f = PropResponseBuilder.propToSentence(p, 'pt').replace(/\.$/, ''), w = f.split(/[\s,]/)[0].toLowerCase(), a = Lexico.analisar(w);
+    return a?.proprio && !a.nome ? f : a || w.length < 4 || /^(disseste|tod[oa]s|nenhuma?|algu(ns|ma|mas))$/.test(w) ? f.charAt(0).toLowerCase() + f.slice(1) : f;
+  };
+  const enumerar = v => v.length < 2 ? v.join('') : v.slice(0, -1).join(', ') + ' e ' + v.at(-1);
+  const razoes = ps => enumerar([...new Set(ps.map(citar))]);
+  const regraDita = r => ` (inferido por ${enumerar(r.regras.map(x => CATALOGO[x].nome))}${r.excepcoes ? '; pode haver excepções' : ''})`;
+  const conclusao = (q, positiva) => /^(eu|tu|você)$/.test(q.sujeito?.pronome || '') || q.quantificador ? null
+    : [q.sujeito.superficie, positiva ? '' : 'não', q.verbo.superficie, q.objecto?.superficie, ...(q.complementos || [])].filter(Boolean).join(' ');
+  const pacote = (text, r, extra) => ({ text, props: r.premissas.slice(0, 6), confidence: Math.max(0.5, r.confianca || 0), source: r.directo ? 'taught' : 'inferred',
+    relation: r.premissas[0]?.relation || null, propId: r.premissas[0]?.id, veredicto: r.veredicto, regras: r.regras, confianca: r.confianca, ...extra });
+
+  function explicarProva(q, r, lang) {
+    const sim = (r.veredicto === 1) !== !!q.negada, inicio = sim ? 'Sim' : 'Não';
+    r.premissas.forEach(PropositionStore.markUsed);
+    if (r.corrigida) {
+      const certa = r.certa && r.certa.epistemic === 'ensinado' ? ' O que está certo: ' + PropResponseBuilder.propToSentence(r.certa, lang) : '';
+      return pacote(`${inicio}. Disseste-me que "${citar(r.corrigida)}" estava errado.${certa}`, r);
+    }
+    if (r.directo) return pacote(`${inicio}. ${PropResponseBuilder.propToSentence(r.premissas[0], lang)}`, r);
+    const c = conclusao(q, r.veredicto === 1);
+    return pacote(`${inicio}${c ? ': ' + c : ''}, porque ${razoes(r.premissas)}${regraDita(r)}.`, r);
+  }
+  const naoGarante = g => `Não sei ao certo. Sei que ${razoes(g.premissas)}, mas isso é dito em geral e pode não valer neste caso.`;
+  const desconhecido = (text, props = []) => ({ text, props, confidence: 0.5, source: 'none', relation: null, isUnknown: true });
+
   // Responde a uma pergunta com o que está guardado. null se não a soube ler.
   function responder(pergunta, lang) {
     const leituras = Interprete.perguntar(pergunta || '');
     if (leituras.length === 0) return null;
     const dizer = ps => [...new Set(ps.map(p => PropResponseBuilder.propToSentence(p, lang)))].slice(0, 3).join(' ');
-    const achados = leituras.map(q => PropositionStore.procurar(q)).filter(a => a.length);
+    const ensinada = p => p.source === 'taught' && p.state === 'active' && !p.quarantined && p.epistemic === 'ensinado';
+    const fechadas = leituras.filter(q => q.falta === null && !q.local && q.sujeito), provas = fechadas.map(q => [q, PropositionStore.provar(q)]);
+    const certas = provas.filter(([, r]) => r.veredicto);
+    if (certas.length) {
+      const ditas = certas.map(([q, r]) => explicarProva(q, r, lang));
+      const textos = [...new Set(ditas.map(d => d.text))];
+      return textos.length === 1 ? ditas[0] : { ...ditas[0], text: 'A pergunta pode ser lida de duas maneiras. ' + textos.join(' ') };
+    }
+    const contestadas = q => PropositionStore.procurar(q, p => p.epistemic === 'contestado' && !p.quarantined && p.state === 'active');
+    const oposto = p => responderConflito({ existingProp: p, counterProp: PropositionStore.get(p.conflictsWith) }, lang);
+    if (fechadas.length) {
+      const contestado = fechadas.flatMap(contestadas)[0];
+      if (contestado) return oposto(contestado);
+      const duvida = provas.find(([, r]) => r.conflito)?.[1];
+      if (duvida) return desconhecido(`Não sei: o que me ensinaste leva a conclusões opostas. Por um lado, ${razoes(duvida.conflito[0].premissas)}; por outro, ${razoes(duvida.conflito[1].premissas)}.`, duvida.premissas);
+      const g = provas.find(([, r]) => r.geral)?.[1].geral;
+      if (g) return desconhecido(naoGarante(g), g.premissas);
+      const perto = fechadas.flatMap(q => PropositionStore.procurar(q, ensinada));
+      if (perto.length) return desconhecido('Não sei ao certo. O que me ensinaste é: ' + dizer(perto), perto.slice(0, 3));
+    }
+    const abertas = leituras.filter(q => !fechadas.includes(q));
+    const achados = abertas.map(q => PropositionStore.procurar(q, ensinada)).filter(a => a.length);
     if (achados.length) {
       const props = [...new Set(achados.flat())], p = selectBest(props) || props[0];
       PropositionStore.markUsed(p);
       const duas = achados.length > 1 && achados[0].some(x => !achados[1].includes(x)) && achados[1].some(x => !achados[0].includes(x));
       const text = (duas ? 'A pergunta pode ser lida de duas maneiras. ' : '') + (duas ? achados.map(a => dizer(a)).join(' ') : dizer(props));
-      return { text: text + (props.every(x => x.source === 'inferred') ? ' (inferido)' : ''), props: props.slice(0, 3), confidence: Math.max(0.5, p.confidence), source: p.source, relation: p.relation, propId: p.id };
+      return { text, props: props.slice(0, 3), confidence: Math.max(0.5, p.confidence), source: p.source, relation: p.relation, propId: p.id };
     }
     // A única resposta pode ser uma afirmação contestada: diz qual é, em vez de "não sei"
-    const contestado = leituras.flatMap(q => PropositionStore.procurar(q, p => p.epistemic === 'contestado' && !p.quarantined && p.state === 'active'))[0];
-    if (contestado) return responderConflito({ existingProp: contestado, counterProp: PropositionStore.get(contestado.conflictsWith) }, lang);
+    const contestado = abertas.flatMap(contestadas)[0];
+    if (contestado) return oposto(contestado);
+    // "O que tem o pardal?": nada foi dito do pardal, mas pode seguir-se do que ele é
+    for (const q of abertas.filter(q => q.falta === 'objecto' && q.sujeito && !q.local && !q.quantificador)) {
+      const h = PropositionStore.herdados(q);
+      if (h.certos.length) {
+        const frases = h.certos.slice(0, 3).map(({ p, r }) => {
+          const s = q.sujeito.superficie, v = p.superficie, c = [s, p.polarity === -1 ? 'não' : '', q.verbo.superficie, v?.o || p.object].filter(Boolean).join(' ');
+          return (/^(eu|tu)$/.test(q.sujeito.pronome || '') ? '' : c.charAt(0).toUpperCase() + c.slice(1) + ', ') + `porque ${razoes(r.premissas)}${regraDita(r)}.`;
+        });
+        return pacote(frases.join(' '), h.certos[0].r);
+      }
+      if (h.gerais.length) return desconhecido(naoGarante(h.gerais[0]), h.gerais[0].premissas);
+    }
     // Sem resposta directa: diz que não sabe, e só depois o que sabe do tema
     const tema = leituras.map(q => q.sujeito || q.objecto).find(Boolean);
-    const sobre = tema ? PropositionStore.queryBySubject(PropositionStore.entidade(tema)).slice(0, 2) : [];
-    return { text: 'Não sei responder a isso.' + (sobre.length ? ' O que sei sobre o tema: ' + dizer(sobre) : ''), props: sobre, confidence: 0.5, source: 'none', relation: null, isUnknown: true };
+    const sobre = tema ? PropositionStore.queryBySubject(PropositionStore.entidade(tema)).filter(ensinada).slice(0, 2) : [];
+    return desconhecido('Não sei responder a isso.' + (sobre.length ? ' O que sei sobre o tema: ' + dizer(sobre) : ''), sobre);
   }
 
   // Constrói resposta a partir de proposições relevantes
@@ -1315,7 +1434,7 @@ const PropResponseBuilder = (() => {
       const nota = novas.length ? ` Guardei "${novas.join('", "')}" tal como escreveste, porque não conheço ${novas.length > 1 ? 'essas palavras' : 'essa palavra'}.` : '';
       const p = self._ensinadas[0];
       return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang)).join(' ') + nota, props: self._ensinadas,
-        confidence: 1, source: p.source, relation: p.relation, propId: p.id };
+        confidence: Math.max(0.5, p.confidence), confianca: p.confidence, source: p.source, relation: p.relation, propId: p.id };
     }
     if (self._operacao === 'perguntar') {
       const r = responder(self._entrada, lang);
@@ -1548,7 +1667,7 @@ function isInputKnown(tokens) {
         lang,
         intent:           opts.decision?.action || 'proceed',
         regime:           opts.regime || 'STABLE',
-        resonance:        Math.round(propResult.confidence * 100),
+        resonance:        propResult.isUnknown ? 0 : Math.round((propResult.confianca ?? propResult.confidence) * 100), // o que a página mostra
         tension:          0,
         plannerUsed:      false,
         propUsed:         true,             // flag: veio do PropositionStore

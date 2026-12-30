@@ -97,6 +97,17 @@ Mas nem toda energia é calor, o som também é energia.
 
 Usa o operador "mas" em frases naturais — o sistema já sabe extrair a quebra de simetria a partir de `Mas X é Y, Z não.`
 
+Para dizer que um membro foge à regra da sua classe, ensina-o directamente:
+
+```
+Todas as aves voam, excepto o pinguim.
+O pinguim é uma ave.
+```
+
+O mais específico vence: o agente responde que o pinguim não voa, e que os outros voam.
+
+Diz "todos" só quando é mesmo para todos. "As aves voam" é uma ideia geral: o agente não conclui que uma ave em particular voa. "Todas as aves voam" é uma regra, e ele aplica-a a todas as que não forem excepção.
+
 Se a excepção for mais simples — só "estes dois conceitos não são a mesma coisa, apesar de estarem próximos" — usa `/oppose`:
 
 ```
@@ -165,6 +176,10 @@ O que o agente não pode decidir sozinho fica à tua espera:
 Uma frase com "talvez", "acho que" ou "suponho que" fica como hipótese. Não conta como facto até a confirmares.
 
 Os botões CÓPIA e REPOR guardam a memória num ficheiro e voltam a carregá-la. `/copias` mostra as cópias automáticas deste dispositivo.
+
+As perguntas de sim ou não têm três respostas possíveis: **Sim**, **Não** ou **Não sei**. Quando a resposta é uma conclusão, o agente mostra os factos e a regra que usou. `/why` mostra também a confiança.
+
+Repetir uma frase não aumenta a confiança. Só uma fonte diferente ou uma correcção tua o faz.
 
 As perguntas nunca ensinam nada. Se quiseres escrever frases sem as ensinar:
 

@@ -1,5 +1,5 @@
 {
- "data": "2026-12-29",
+ "data": "2026-12-30",
  "rondas": 3,
  "estavel": true,
  "resumo": {
@@ -90,7 +90,7 @@
    "associacoes_sobrevivem": true,
    "estado_interno_sobrevive": true,
    "decaimento_sem_dupla_contagem": true,
-   "repeticao_nao_e_evidencia": false,
+   "repeticao_nao_e_evidencia": true,
    "falha_de_patch_nao_deixa_agente_a_meio": true,
    "perguntas_sem_ponto_e_hipoteses": true,
    "contradicao_preserva_e_suspende": true,
@@ -104,28 +104,35 @@
    "desconhecidas_preservadas": true,
    "ambiguidade_pergunta_e_nao_guarda": true,
    "caso_particular_nao_e_regra": true,
-   "memoria_anterior_continua_legivel": true
+   "memoria_anterior_continua_legivel": true,
+   "catalogo_de_regras": true,
+   "frases_novas_1": true,
+   "frases_novas_2": true,
+   "frases_novas_3": true,
+   "frases_novas_4": true,
+   "excepcao_retira_conclusao_guardada": true,
+   "confianca_vem_de_fontes_e_nao_do_uso": true
   }
  },
  "desempenho": {
-  "arranqueVazioMs": 195,
-  "scriptsKB": 770,
+  "arranqueVazioMs": 185,
+  "scriptsKB": 802,
   "respostaVazio": {
-   "medianaMs": 1,
-   "p95Ms": 12.1
+   "medianaMs": 0.9,
+   "p95Ms": 13.2
   },
-  "escrita500FactosMs": 217,
+  "escrita500FactosMs": 175,
   "resposta500Factos": {
-   "medianaMs": 1,
-   "p95Ms": 3.3
+   "medianaMs": 1.3,
+   "p95Ms": 2.5
   },
-  "inferencia500FactosMs": 0.3,
-  "memoriaWorkerMB": 7.1,
-  "arranque500FactosMs": 272,
+  "inferencia500FactosMs": 0.4,
+  "memoriaWorkerMB": 6.9,
+  "arranque500FactosMs": 224,
   "nosNoTeste": 2000,
   "resposta2000Nos": {
-   "medianaMs": 71.2,
-   "p95Ms": 95.9
+   "medianaMs": 64.4,
+   "p95Ms": 92.2
   }
  }
 }

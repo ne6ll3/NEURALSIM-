@@ -1434,7 +1434,7 @@ const PropResponseBuilder = (() => {
       const nota = novas.length ? ` Guardei "${novas.join('", "')}" tal como escreveste, porque não conheço ${novas.length > 1 ? 'essas palavras' : 'essa palavra'}.` : '';
       const p = self._ensinadas[0];
       return { text: self._ensinadas.map(p => PropResponseBuilder.propToSentence(p, lang)).join(' ') + nota, props: self._ensinadas,
-        confidence: 1, source: p.source, relation: p.relation, propId: p.id };
+        confidence: Math.max(0.5, p.confidence), confianca: p.confidence, source: p.source, relation: p.relation, propId: p.id };
     }
     if (self._operacao === 'perguntar') {
       const r = responder(self._entrada, lang);
@@ -1667,7 +1667,7 @@ function isInputKnown(tokens) {
         lang,
         intent:           opts.decision?.action || 'proceed',
         regime:           opts.regime || 'STABLE',
-        resonance:        Math.round(propResult.confidence * 100),
+        resonance:        propResult.isUnknown ? 0 : Math.round((propResult.confianca ?? propResult.confidence) * 100), // o que a página mostra
         tension:          0,
         plannerUsed:      false,
         propUsed:         true,             // flag: veio do PropositionStore

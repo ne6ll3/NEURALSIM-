@@ -21,6 +21,7 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | `aio-worker-v4` | ψ, grafo de nós e sinapses, IndexedDB, ciclos | nada | mensagem → decisão e resposta | não se pode desligar | Usado. O texto por proximidade de ψ já não é mostrado como resposta |
 | `lexico` + `lexico-pt-*` | classes e forma de base das palavras | nada | palavra → funções possíveis | não se pode desligar | Usado. Não contém significados |
 | `interprete` | quem faz o quê a quem, negação, quantificadores, contexto, ambiguidade | lexico | frase → afirmações ou motivo | não se pode desligar | Usado. Só lê, nunca escreve |
+| `raciocinio` | catálogo de regras e motor: o que se segue do que foi ensinado, e o que não se segue | lexico | afirmação + factos → veredicto, premissas e regra | não se pode desligar | Usado. Só lê, nunca escreve |
 | `context` | acto de fala, tópico | núcleo | texto → classificação | nenhum desde a Fase 2 | Deixou de influenciar as respostas factuais |
 | `semanticwalker` | percurso por ligações definidoras, `/walk` | propositions, **carregado antes dela** | conceito → caminho | nenhum | **Inactivo**: a verificação de dependência falha e `/walk` não é reconhecido |
 | `semantic-depth` | peso da frase, memória emocional, crenças | núcleo, context | mensagem → pesos | nenhum acima do ruído | Sem efeito visível nas perguntas |
@@ -73,6 +74,47 @@ Campos novos em cada facto, sem mudar o esquema da base de dados: `preposicao`, 
 
 Frases com "que", "quem" ou "cujo" no meio, ordens, e verbos que não estejam no léxico. Não resolve o sentido de uma palavra
 com vários significados ("banco"), nem distingue a posse da matéria em "de". Em todos estes casos guarda a frase como foi dita ou não guarda.
+
+## Como o agente raciocina (Fase 3)
+
+O catálogo está no início de `Lab/aio-patch-raciocinio.js`. Uma relação que lá não esteja não permite concluir nada.
+
+| Regra | Exemplo | Quando se aplica |
+|---|---|---|
+| classe | o pardal é uma ave, a ave é um animal → o pardal é um animal | sempre |
+| universal | todos os metais conduzem → o cobre conduz | só com "todos" ou "nenhum" |
+| herança | a ave tem asas → o pardal tem asas | `ter`, `conter`, `precisar de` e qualidades; pode haver excepções |
+| transitiva | o fogo causa fumo, o fumo causa tosse | `causar`, `fazer parte de`, `conter`, `precisar de`, `permitir`, `ficar em` |
+| comparação | mais alto do que | com a mesma qualidade; também responde "não" ao contrário |
+| simétrica | opõe-se a, é parecido com | nos dois sentidos, sem encadear |
+| inversa | o dedo faz parte da mão → a mão tem dedos | só neste sentido |
+| identidade | Luanda é a capital de Angola | os dois nomes valem o mesmo; não passa para os membros de uma classe |
+| generalização | tem um gato, o gato é um animal → tem um animal | `ter`, `conter`, `causar`, `comer`, `beber` |
+| classes incompatíveis | nenhum réptil é mamífero, o cão é mamífero → não é réptil | sempre |
+
+- **Não passa de uma classe para os membros:** o que se faz ou se pode fazer ("as aves voam"), o que se diz da espécie ("é raro", "é uma espécie")
+  e o que vale só em parte, no passado ou num contexto. O agente responde "Não sei ao certo" e mostra o que sabe em geral.
+- **Excepções:** o mais específico vence. "O pinguim não voa" passa à frente de "todas as aves voam", também para cada pinguim.
+  Uma excepção ensinada depois retira a conclusão já guardada.
+- **Conclusões opostas** sem uma mais específica do que a outra: responde que não sabe e mostra os dois lados.
+- As respostas são calculadas na altura, só a partir de factos ensinados. As conclusões guardadas nunca servem de premissa.
+
+### Confiança
+
+`c = qualidade · n / (n + m + 0,25)`, com n fontes independentes a favor e m contra. O valor 0,25 é um ponto de partida experimental, sem prova de que seja o melhor.
+
+- Uma pessoa conta uma vez, por mais que repita. Uma correcção ou `/confirmar` conta mais uma vez, e só uma.
+- Um ficheiro importado só conta como fonte nova se indicar `source`.
+- Numa conclusão, multiplicam-se as confianças das premissas, e por 0,8 quando a regra admite excepções.
+- `fireCount` regista o uso e não entra na conta. A confiança não é uma probabilidade medida: serve para comparar factos.
+
+Campos novos: `fontes`, `qualidade` e `regra`. O esquema da base de dados não muda. Um facto antigo a 100% passa a 80% ao carregar
+(uma fonte). O registo no disco só muda quando o facto volta a ser usado ou alterado.
+
+### O que o raciocínio não faz
+
+Não deduz por exclusão de partes, não usa "se… então…", não conta nem faz contas, e não sabe que "novo" é o contrário de "velho".
+"É médico" e "é azul" têm a mesma forma: só trata a palavra como classe se houver sinal disso no que foi ensinado.
 
 ## O que ainda se perde ao recarregar
 

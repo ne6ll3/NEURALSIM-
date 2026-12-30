@@ -23,7 +23,8 @@ Uma nova referência só deve entrar num pull request que mostre o antes e o dep
 | `dados/guia.json` | 20 exemplos do guia de ensino | mede o que o guia promete |
 | `dados/reservado.json` | 50 perguntas, 10 por categoria | **não usar para afinar**; só mostra totais |
 | `dados/linguagem.json` | 87 frases com a leitura esperada | corre em `npm run unitarios`, sem browser |
-| `criticos.js` | 28 casos | integridade, raciocínio, consistência, persistência, carregamento |
+| `dados/raciocinio.json` | 288 perguntas com o veredicto esperado | corre com `criticos.js`; falha com uma só conclusão falsa |
+| `criticos.js` | 35 casos | integridade, raciocínio, consistência, persistência, carregamento |
 | `dados/memoria-antiga.json` | memória gravada pelo Lab anterior à fase 1 | testa a quarentena |
 | `desempenho.js` | tempos e memória | informativo, não bloqueia |
 
@@ -39,5 +40,6 @@ Cada indicador é comparado em separado. Uma melhoria numa categoria nunca compe
 ## Limites
 
 - Das 87 frases de `linguagem.json`, 70 foram escritas antes de ver o resultado. À primeira, o intérprete leu bem 60 (36 de 40 e 24 de 30). As 87 passam porque os erros foram corrigidos, logo 100% aqui não é a taxa a esperar em frases novas.
+- Das 288 perguntas de `raciocinio.json`, 56 foram escritas antes do motor e 232 depois, em quatro lotes. À primeira, 222 das 232 estavam certas e 4 eram conclusões falsas. Foram corrigidas, logo 100% aqui não é a taxa a esperar em perguntas novas.
 - As 50 perguntas reservadas foram escritas pelo Claude, que também vai corrigir o código. Já foram vistas ao validar a pontuação. São diferentes das de desenvolvimento, mas não são independentes: perguntas escritas pelo Pedro dão uma prova mais forte.
 - Os tempos são do computador onde a bateria corre. Nenhum telemóvel foi medido.

@@ -1631,7 +1631,7 @@ const PropResponseBuilder = (() => {
     const x = expandir(entrada);
     if (x.sem) return desconhecido(x.sem);
     const comum = emComum(x.texto, lang); if (comum) return comum;
-    const extra = (typeof Quantidades !== 'undefined' && Quantidades.responder(x.texto)) || (typeof Explorar !== 'undefined' && Explorar.responder(x.texto));
+    const extra = (typeof Quantidades !== 'undefined' && Quantidades.responder(x.texto)) || (typeof Tempo !== 'undefined' && Tempo.responder(x.texto)) || (typeof Explorar !== 'undefined' && Explorar.responder(x.texto));
     if (extra) { lembrar(x.texto); return extra.isUnknown ? desconhecido(extra.text, extra.props) : { relation: null, confidence: 0.5, source: 'inferred', ...extra }; }
     if (!x.porque) lembrar(x.texto);
     else { const k = PropositionStore.getActiveConflict(limpa(x.texto).toLowerCase().split(/\s+/)); if (k) return responderConflito(k, lang); }
@@ -1864,6 +1864,7 @@ const SAUDACAO = /^(olá|oi|bom dia|boa tarde|boa noite|obrigad[oa]|adeus|até|t
 function explicarLeitura(l, texto) {
   if (!l || !l.motivo || SAUDACAO.test(texto.trim())) return null;
   if (l.leituras) return `Esta frase pode ser lida de mais do que uma maneira: ${l.descricoes.map((d, i) => `${i + 1}) ${d}`).join('; ')}. Não guardei nenhuma. Escreve só a que queres dizer.`;
+  const falta = Estrutura.esclarecer(texto); if (falta) return `Não guardei esta frase. ${falta}`;
   const palavras = texto.trim().split(/\s+/).length;
   return palavras >= 3 || (l.verbo && palavras >= 2) ? `Não guardei esta frase. ${l.motivo}.` : null;
 }

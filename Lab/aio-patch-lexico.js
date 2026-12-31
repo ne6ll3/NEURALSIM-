@@ -112,6 +112,7 @@ const Lexico = (() => {
     for (const [forma, usos] of _irregulares)
       if (usos.some(u => u.lema === lema && u.tempo === tempo && u.pessoa === pessoa)) return forma;
     if (tempo === 'p' && pessoa === '3s' && /[aeu]z[ei]r$/.test(lema)) return lema.slice(0, -2);
+    if (tempo === 'p' && pessoa === '3s' && /(a|[^gq]u)ir$/.test(lema)) return lema.slice(0, -1);   // sai, cai, constitui
     const d = DESINENCIAS.find(d => d[1] === lema.slice(-2) && d[2] === tempo && d[3] === pessoa);
     return d ? lema.slice(0, -2) + d[0] : null;
   }

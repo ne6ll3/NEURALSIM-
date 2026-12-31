@@ -15,6 +15,7 @@ const Quantidades = (() => {
       if (p.polarity !== 1 || p.context || p.tempo || p.parcial || !p.object || !(p.predicate === verbo || (TER.test(verbo) && TER.test(p.predicate)))) continue;
       const q = Numeros.quantidade(p.superficie?.o || p.object);
       if (q?.entidade && q.tipo === 'cardinal' && (!entidade || mesma(q.entidade, entidade))) v.push({ entidade: q.entidade, sujeito: p.subject, valor: q.valor, p });
+      else { const c = entidade && Numeros.composta(p.superficie?.o || p.object); if (c?.entidade && mesma(c.entidade, entidade)) v.push({ entidade: c.entidade, sujeito: p.subject, valor: c.valor, p, conta: c.conta }); }
     }
     return v;
   }
@@ -45,8 +46,23 @@ const Quantidades = (() => {
   }
 
   // Responde a uma pergunta que compara quantidades, ou null se não for uma
+  // "Quantos ovos tem o João?": tem duas caixas, e cada caixa tem seis
+  function porContas(texto) {
+    const q = Interprete.perguntar(texto).find(q => q.quantos && q.sujeito && !q.negada); if (!q) return null;
+    const verbo = q.verbo.lema, a = de(q.sujeito.texto, factos(verbo, q.quantos)), s = q.sujeito.superficie, dito = p => PropResponseBuilder.citar(p);
+    const v = q.verbo.superficie, frase = (n, e) => `${s} ${v} ${n} ${e}`, cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+    if (a?.conta) return { props: [a.p], source: 'inferred', text: `${cap(frase(a.valor, a.entidade))}, porque ${dito(a.p)} (${a.conta} = ${a.valor}).` };
+    if (a) return null;
+    for (const f of factos(verbo, null)) {
+      if (!PropositionStore.acima(semArtigo(q.sujeito.texto)).includes(PropositionStore.chave(f.sujeito))) continue;
+      const c = de(f.entidade, factos('ter', q.quantos)); if (!c || c.duvida) continue;
+      const total = +(f.valor * c.valor).toFixed(6);
+      return { props: [f.p, c.p], source: 'inferred', text: `Em princípio, ${frase(total, c.entidade)}, porque ${dito(f.p)} e ${dito(c.p)} (${f.valor} × ${c.valor} = ${total}). É uma regra geral e pode haver excepções.` };
+    }
+    return null;
+  }
   function responder(texto) {
-    const l0 = limiar(texto); if (l0) return l0;
+    const l0 = limiar(texto) || porContas(texto); if (l0) return l0;
     let pedido = Interprete.compararQuantidades(texto);
     if (!pedido) {
       // "Marte tem três luas?", sabendo-se que tem duas

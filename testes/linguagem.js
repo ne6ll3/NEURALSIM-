@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const LAB = path.join(__dirname, '..', 'Lab');
 const ctx = vm.createContext({ console });
-vm.runInContext(['lexico-pt-dados', 'lexico-pt-angola', 'aio-patch-lexico', 'aio-patch-numeros', 'aio-patch-interprete']
+vm.runInContext(['lexico-pt-dados', 'lexico-pt-angola', 'aio-patch-lexico', 'aio-patch-numeros', 'aio-patch-estrutura', 'aio-patch-interprete']
   .map(f => fs.readFileSync(path.join(LAB, f + '.js'), 'utf8')).join('\n') + ';this.Interprete = Interprete; this.Lexico = Lexico; this.Numeros = Numeros', ctx);
 const { Interprete, Lexico, Numeros } = ctx;
 

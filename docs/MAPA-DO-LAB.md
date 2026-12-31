@@ -10,7 +10,7 @@ As colunas de efeito vêm de `npm run ablacao` (cada patch substituído por um f
 
 backup → antipattern → reconciliation → import → patternlayer → commands → entityframe → propositions → orchestration → semantic-depth → semanticwalker → context → núcleo
 
-`lexico`, `numeros`, `interprete`, `raciocinio`, `quantity` e `explorar` não envolvem mensagens: são consultados pelo `propositions`.
+`lexico`, `numeros`, `interprete`, `raciocinio`, `estrutura`, `tempo`, `quantity` e `explorar` não envolvem mensagens: são consultados pelo `propositions`.
 
 O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer → commands → entityframe → propositions.
 
@@ -30,6 +30,8 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | `propositions` | factos, relações, inferência, resposta factual | núcleo, context | frase → proposição → resposta | 24 → 1 certas; 20 → 0 factos | **O coração do agente** |
 | `entityframe` | pronomes e nomes próprios | propositions | tokens → identidade | nenhum desde a Fase 2 | Usado para "eu" e "tu". Os nomes próprios passaram a ser guardados pelo nome |
 | `quantity` | associa cada número à entidade do facto e compara ("quem tem mais luas?") | numeros, interprete, propositions | pergunta → resposta com premissas | por medir | Refeito no PR 8: o campo que gravava não era lido por ninguém |
+| `estrutura` | acerta a forma antes da leitura ("entorno da", "Das 18 às 0 horas é noite", "Antes de sair, o João come") e, quando falta o verbo ou o sentido não é certo, diz o que falta em vez de guardar | lexico, numeros | frase → frase equivalente, ou pedido de esclarecimento | não se pode desligar | Entrega 2. Só lê |
+| `tempo` | responde a "quando", "às 20 horas" e "antes ou depois de", a partir dos factos guardados | estrutura, interprete, propositions | pergunta → resposta com premissas | sem ele, estas perguntas ficam sem resposta | Entrega 2. Só lê; o que falta (por exemplo, quando acaba) é dito |
 | `explorar` | "como é", "o que sabes de", proximidade entre conceitos | propositions | pergunta → resposta com razões | por medir | Só lê. A proximidade é calculada, nunca guardada |
 | `commands` | `/incorrect`, `/correct`, `/mean`, `/oppose`, `/why`… | propositions | comando → alteração | guia 20 → 16; `/mean`, `/why`, `/oppose` | Usado. Inclui `/confirmar` e `/pendentes` |
 | `patternlayer` | agrupa correcções parecidas | commands, propositions | disputa → padrão | só `/patterns` | Só ferramenta de consulta, neste teste |

@@ -1,152 +1,132 @@
 // ============================================================================
-// AIO-PATCH — QUANTITY LAYER
-// Extrai quantidades numéricas associadas a conceitos, mantendo-as separadas
-// da camada semântica pura (consistente com a separação Semântico/Operacional
-// já defendida para números e operadores matemáticos).
-//
-// Resolve: "Duas moléculas de hidrogénio e uma de oxigénio" — o agente não
-// perdia a informação de quantidade, simplesmente nunca a extraía.
-//
-// Cada proposição ensinada com quantidade ganha um campo opcional
-// `quantity: { value, unit }` sem alterar a estrutura SPO nem a relação.
+// AIO-PATCH — QUANTIDADES
+// Associa os números às entidades dos factos guardados ("Marte tem duas luas" →
+// Marte, 2, luas) e compara-os. O valor vem de Numeros; o que se pede vem de
+// Interprete.compararQuantidades; os factos vêm do PropositionStore.
 // ============================================================================
+const Quantidades = (() => {
+  const mesma = (a, b) => PropositionStore.chave(a) === PropositionStore.chave(b);
+  const semArtigo = x => x.trim().toLowerCase().replace(/^(o|a|os|as) /, '');
 
-const QuantityLayer = (() => {
-
-  // Números por extenso PT/EN — cobre o caso comum de ensino em prosa
-  const QUANTITY_WORDS = {
-    'zero':0,'nenhum':0,'nenhuma':0,
-    'um':1,'uma':1,'dois':2,'duas':2,'três':3,'tres':3,'quatro':4,
-    'cinco':5,'seis':6,'sete':7,'oito':8,'nove':9,'dez':10,
-    'onze':11,'doze':12,'dúzia':12,'duzia':12,
-    'vinte':20,'trinta':30,'quarenta':40,'cinquenta':50,'cem':100,'cento':100,
-    'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'seven':7,'eight':8,
-    'nine':9,'ten':10,'dozen':12,'twenty':20,'hundred':100,
-    // Quantificadores vagos — sem valor numérico exacto, mas com sinal de pluralidade
-    'vários':null,'varios':null,'muitos':null,'muitas':null,'alguns':null,'algumas':null,
-    'poucos':null,'poucas':null,'diversos':null,'diversas':null,
-  };
-
-  // Unidades comuns que costumam seguir a quantidade — úteis para o objecto
-  // da proposição não perder a unidade quando existe
-  const UNIT_WORDS = new Set([
-    'moléculas','molécula','átomos','átomo','gramas','grama','litros','litro',
-    'quilos','quilo','metros','metro','graus','grau','unidades','unidade',
-    'partes','parte','porções','porcoes','porção','porcao',
-  ]);
-
-  // Extrai um número literal (dígitos) de uma forma textual
-  function parseNumericForm(form) {
-    if (!form) return null;
-    const cleaned = form.replace(',', '.');
-    if (/^\d+(\.\d+)?$/.test(cleaned)) return parseFloat(cleaned);
+  // Os factos que dizem quantos, para este verbo e esta entidade
+  function factos(verbo, entidade) {
+    const TER = /^(ter|possuir|conter)$/, v = [];
+    for (const p of PropositionStore.ensinados()) {
+      if (p.polarity !== 1 || p.context || p.tempo || p.parcial || !p.object || !(p.predicate === verbo || (TER.test(verbo) && TER.test(p.predicate)))) continue;
+      const q = Numeros.quantidade(p.superficie?.o || p.object);
+      if (q?.entidade && q.tipo === 'cardinal' && (!entidade || mesma(q.entidade, entidade))) v.push({ entidade: q.entidade, sujeito: p.subject, valor: q.valor, p });
+    }
+    return v;
+  }
+  // A quantidade dita do sujeito ou, à falta dela, da classe mais próxima. Se foram
+  // ensinados dois números diferentes para a mesma coisa, não escolhe nenhum.
+  function de(sujeito, todos) {
+    for (const k of PropositionStore.acima(semArtigo(sujeito))) {
+      const v = todos.filter(f => PropositionStore.chave(f.sujeito) === k);
+      if (v.length) return v.every(f => f.valor === v[0].valor) ? v[0] : { duvida: v.map(f => f.p) };
+    }
     return null;
   }
 
-  // Resolve a quantidade de uma forma textual — extenso, dígito, ou null
-  function resolveQuantity(form) {
-    if (!form) return null;
-    const lower = form.toLowerCase();
-    if (lower in QUANTITY_WORDS) return QUANTITY_WORDS[lower];
-    return parseNumericForm(form);
+  // → { veredicto: 1 | -1 | 0, premissas, vencedores, duvida }
+  function resolver(pedido) {
+    const todos = factos(pedido.verbo, pedido.entidade);
+    if (pedido.tipo === 'maximo') {
+      const alvo = pedido.sinal * Math.max(...todos.map(f => f.valor * pedido.sinal));
+      return { veredicto: todos.length > 1 ? 1 : 0, vencedores: todos.filter(f => f.valor === alvo).map(f => f.p), premissas: todos.map(f => f.p) };
+    }
+    const a = de(pedido.a, todos), b = pedido.tipo === 'comparar' ? de(pedido.b, todos) : { valor: pedido.valor };
+    if (a?.duvida || b?.duvida) return { veredicto: 0, duvida: a?.duvida || b.duvida, premissas: [] };
+    const premissas = [a?.p, b?.p].filter(Boolean);
+    if (!a || !b) return { veredicto: 0, premissas };
+    if (pedido.tipo === 'exacto') return { veredicto: a.valor === b.valor ? 1 : -1, premissas };
+    const d = (a.valor - b.valor) * pedido.sinal;
+    return { veredicto: d > 0 || (pedido.inclui && d === 0) ? 1 : -1, premissas };
   }
 
-  // Extrai todas as quantificações de uma sequência de tokens
-  // Devolve: [{ quantity, unit, concept, tokenIndex }]
-  // quantity pode ser um número ou null (quantificador vago tipo "vários")
-  function extract(tokens) {
-    if (!tokens || tokens.length === 0) return [];
-    const results = [];
+  // Responde a uma pergunta que compara quantidades, ou null se não for uma
+  function responder(texto) {
+    const l0 = limiar(texto); if (l0) return l0;
+    let pedido = Interprete.compararQuantidades(texto);
+    if (!pedido) {
+      // "Marte tem três luas?", sabendo-se que tem duas
+      const l = Interprete.perguntar(texto), q = l.length === 1 ? l[0] : null, n = q?.falta === null && !q.verbo.prep && !q.negada && !q.quantificador && !q.verbo.tempo && !q.contexto && !q.complementos.length && q.objecto && q.sujeito && Numeros.quantidade(q.objecto.superficie);
+      if (!n?.entidade || n.tipo !== 'cardinal' || /^uma? /.test(q.objecto.superficie)) return null;
+      pedido = { tipo: 'exacto', a: q.sujeito.texto, verbo: q.verbo.lema, valor: n.valor, entidade: n.entidade };
+      if (resolver(pedido).veredicto !== -1) return null;             // o resto já o raciocínio responde
+    }
+    // "O que custa mais?": a unidade não foi dita, e só se comparam números da mesma
+    if (!pedido.entidade) {
+      const unidades = [...new Set(factos(pedido.verbo, null).map(f => PropositionStore.chave(f.entidade)))];
+      if (unidades.length !== 1) return unidades.length ? { isUnknown: true, props: [], text: `Não sei comparar unidades diferentes: ${unidades.join(', ')}.` } : null;
+      pedido.entidade = unidades[0];
+    }
+    const r = resolver(pedido), dizer = ps => [...new Set(ps.map(p => PropResponseBuilder.propToSentence(p, 'pt')))].join(' ');
+    const props = (r.duvida || r.premissas).slice(0, 6);
+    if (r.duvida) return { isUnknown: true, props, text: `Não sei: ensinaste-me números diferentes. ${dizer(r.duvida)} Qual está certo?` };
+    if (!r.veredicto) return { isUnknown: true, props, text: `Não sei ao certo: faltam-me números de "${pedido.entidade}" para comparar.${props.length ? ' O que sei: ' + dizer(props) : ''}` };
+    if (r.vencedores) return { props, text: `${dizer(r.vencedores)}${r.vencedores.length > 1 ? ' São iguais.' : ''} Comparei com: ${dizer(r.premissas.filter(p => !r.vencedores.includes(p))) || 'mais nenhum.'}` };
+    return { props, veredicto: r.veredicto, text: `${r.veredicto === 1 ? 'Sim' : 'Não'}. ${dizer(r.premissas)}` };
+  }
+  // ── Limites: "congela a zero graus" ───────────────────────────────────────
+  // O verbo diz para que lado o limite se abre: o que congela a 0 também congela a -5,
+  // o que ferve a 100 também ferve a 120. Só para estes verbos.
+  const LADO = { congelar: -1, solidificar: -1, condensar: -1, derreter: 1, fundir: 1, ferver: 1, evaporar: 1, queimar: 1, arder: 1 };
+  const PONTO = [[/^ponto de (congela(ção|mento)|solidificação)$/, 'congelar'], [/^ponto de (fusão|derretimento)$/, 'derreter'], [/^ponto de (ebulição|fervura)$/, 'ferver']];
+  const aberto = (i, verbo) => !i.ponto ? i : LADO[verbo] === -1 ? { ...i, min: -Infinity, incMin: false, abriu: true } : { ...i, max: Infinity, incMax: false, abriu: true };
 
-    for (let i = 0; i < tokens.length; i++) {
-      const form = tokens[i].form;
-      const lower = (form || '').toLowerCase();
-
-      // Só considera como candidato a quantificador se resolver para algo
-      // (incluindo null explícito de QUANTITY_WORDS, mas não ausência)
-      const isQuantityWord = lower in QUANTITY_WORDS || parseNumericForm(form) !== null;
-      if (!isQuantityWord) continue;
-
-      const quantity = resolveQuantity(form);
-
-      // Procura o próximo token significativo (não-stop) para ser a unidade/conceito
-      let unit = null;
-      let conceptIdx = i + 1;
-      while (conceptIdx < tokens.length && tokens[conceptIdx].roles?.isStop) conceptIdx++;
-      if (conceptIdx >= tokens.length) continue;
-
-      let concept = tokens[conceptIdx].form;
-
-      // Se o token imediatamente a seguir é uma unidade conhecida (moléculas,
-      // átomos...), o CONCEITO real vem depois de "de" — ex: "duas moléculas
-      // de hidrogénio" → unit=moléculas, concept=hidrogénio
-      if (UNIT_WORDS.has(concept.toLowerCase())) {
-        unit = concept;
-        let afterUnit = conceptIdx + 1;
-        while (afterUnit < tokens.length && tokens[afterUnit].roles?.isStop) afterUnit++;
-        if (afterUnit < tokens.length) concept = tokens[afterUnit].form;
+  // Os limites ensinados para este verbo, do próprio e depois das classes acima
+  function limites(sujeito, verbo) {
+    const v = [], todos = PropositionStore.ensinados();
+    PropositionStore.acima(sujeito).forEach((k, nivel) => {
+      const via = nivel ? PropositionStore.caminho(sujeito, k) : [];
+      for (const p of todos) {
+        if (p.tempo || p.parcial || p.polarity !== 1) continue;
+        let t = null;
+        const ponto = String(p.subject).match(/^(ponto de \S+) d(?:e|[oa]s?) (.+)$/);
+        if (ponto && PropositionStore.chave(ponto[2]) === k && PONTO.some(([r, x]) => x === verbo && r.test(ponto[1]))) t = p.superficie?.o || p.object;
+        else if (p.predicate === verbo && PropositionStore.chave(p.subject) === k && (!p.object || p.preposicao)) t = [p.context, p.superficie?.o, ...(p.complementos || [])].filter(Boolean).join(' ');
+        else if (p.predicate === verbo && !p.preposicao && p.object && PropositionStore.chave(p.object) === k) t = `${p.superficie?.s || p.subject}`;
+        const i = t && Numeros.intervalo(t); if (i && (i.unidade || 'graus') === 'graus') v.push({ i: aberto(i, verbo), nivel, premissas: [...via, p] });
       }
-
-      results.push({ quantity, unit, concept, tokenIndex: i });
-    }
-
-    return results;
+    });
+    return v;
   }
 
-  // Formata uma quantidade extraída de volta para texto, para uso em respostas
-  function formatQuantity(q, lang = 'pt') {
-    if (!q) return '';
-    if (q.quantity === null) {
-      return q.unit ? `${q.unit} de ${q.concept}` : q.concept;
-    }
-    const qtyStr = q.quantity === 1 && lang === 'pt' ? 'uma' : String(q.quantity);
-    return q.unit ? `${qtyStr} ${q.unit} de ${q.concept}` : `${qtyStr} ${q.concept}`;
+  // "A água congela a menos cinco graus?", "Se a temperatura for de 10 graus, a água congela?"
+  function limiar(texto) {
+    const limpo = String(texto).trim().replace(/[\s?.!]+$/, '').replace(/^(e|mas|então|será que) /i, ''), p = Numeros.intervalo(limpo);
+    if (!p || (p.unidade || 'graus') !== 'graus' || !Interprete.formasDe) return null;
+    const ws = limpo.split(/[\s,]+/);
+    let k = -1, verbo = null;
+    ws.forEach((w, i) => { if (k < 0) { const l = Interprete.formasDe(w).find(x => LADO[x]); if (l) { k = i; verbo = l; } } });
+    if (k < 1 || /^(o|que|quem|quando|porque|onde|como)$/i.test(ws[0]) && /^(que|quem|quando|porque|onde|como)$/i.test(ws[/^o$/i.test(ws[0]) ? 1 : 0])) return null;
+    // O sujeito está logo antes do verbo; antes dele pode vir "não", "pode", "vai" ou a condição
+    let fim = k, negada = false; while (fim > 0 && /^(não|pode|podem|vai|vão|consegue|conseguem|também|já)$/i.test(ws[fim - 1])) { if (/^não$/i.test(ws[fim - 1])) negada = true; fim--; }
+    const virgula = limpo.lastIndexOf(','), antes = ws.slice(0, fim).join(' ');
+    let s = virgula >= 0 && limpo.slice(0, virgula).split(/[\s,]+/).length < fim ? ws.slice(limpo.slice(0, virgula).split(/[\s,]+/).length, fim).join(' ') : antes;
+    if (!s || !Interprete.eNome(s)) return null;
+    s = s.replace(/^(O|A|Os|As) /, x => x.toLowerCase());
+    const resto = ws.slice(k + 1).join(' '), valor = resto && Numeros.intervalo(resto) ? ' ' + resto : '';
+    const ls = limites(semArtigo(s), verbo); if (!ls.length) return null;
+    const perto = ls.filter(l => l.nivel === ls[0].nivel), dizer = l => l.premissas.map(x => PropResponseBuilder.citar(x));
+    const f = Lexico.conjugar(verbo, 'p', /^(os|as) /i.test(s) ? '3p' : '3s'), junta = v => v.length < 2 ? v.join('') : v.slice(0, -1).join(', ') + ' e ' + v.at(-1);
+    const faixa = i => i.min === -Infinity ? `${i.incMax ? `${i.max} ºC ou menos` : `menos de ${i.max} ºC (o próprio ${i.max} não conta)`}` : i.max === Infinity ? `${i.incMin ? `${i.min} ºC ou mais` : `mais de ${i.min} ºC (o próprio ${i.min} não conta)`}` : `${i.min} a ${i.max} ºC`;
+    const sim = perto.find(l => Numeros.dentro(p, l.i)), reserva = perto[0].nivel ? 'Em princípio, ' : '', cap = x => reserva ? x : x.charAt(0).toUpperCase() + x.slice(1);
+    const pr = l => ({ props: l.premissas.slice(0, 6), source: 'inferred' });
+    if (sim) return { ...pr(sim), text: `${reserva}${cap(negada ? 'não' : 'sim')}: ${s} ${f}${valor}, porque ${junta(dizer(sim))}${sim.i.ponto && p.ponto && sim.i.max !== p.max && sim.i.min !== p.min ? `, e isso vale para ${faixa(sim.i)}` : ''}.` };
+    // Fora de um ponto de mudança sabe-se que não; fora de "temperatura negativa" só se sabe que não foi dito
+    const nao = perto.every(l => Numeros.separados(p, l.i)), firme = perto.find(l => l.i.ponto);
+    if (nao && firme) return { ...pr(firme), text: `${reserva}${cap(negada ? 'sim' : 'não')}: ${s} não ${f}${valor}, porque ${junta(dizer(firme))}, e isso vale para ${faixa(firme.i)}.` };
+    const l = perto[0];
+    return { ...pr(l), isUnknown: true, text: nao ? `Não sei ao certo. Sei que ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. O valor da tua pergunta fica de fora.` : `Depende: ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. Só parte dos valores da tua pergunta está aí.` };
   }
 
-  return { extract, resolveQuantity, formatQuantity, QUANTITY_WORDS, UNIT_WORDS };
-})();
-
-// ============================================================================
-// PATCH DE INTEGRAÇÃO — anexa quantidade às proposições ensinadas
-// Não altera a extracção SPO nem a relação — apenas enriquece a proposição
-// resultante com um campo `quantity` opcional, se o teach() a expuser.
-// ============================================================================
-(function patchTeachWithQuantity() {
-  if (typeof PropositionStore === 'undefined') return;
-  const _origTeach = PropositionStore.teach;
-
-  PropositionStore.teach = function(tokens, enrichedTokens, opts = {}) {
-    const sourceTokens = enrichedTokens || tokens;
-    const quantities = QuantityLayer.extract(sourceTokens);
-
-    const result = _origTeach.call(this, tokens, enrichedTokens, opts);
-
-    // Anexa a primeira quantidade relevante encontrada à proposição resultante,
-    // sem interferir na sua estrutura SPO já resolvida
-    if (result && !result.conflict && quantities.length > 0) {
-      result.quantities = quantities;
-    }
-
-    return result;
-  };
-
-  console.log('[AIO-Patch] QuantityLayer: quantidades anexadas às proposições ensinadas.');
-})();
-
-// ============================================================================
-// COMANDO DE DIAGNÓSTICO
-// ============================================================================
-(function addQuantityCommand() {
-  const _orig = self.onmessage;
-
-  self.onmessage = async function(e) {
-    if (e.data.command === 'parseQuantity') {
-      const text   = typeof e.data.payload === 'string' ? e.data.payload : '';
-      const tokens = SemanticTokenizer.extract(text);
-      const result = QuantityLayer.extract(tokens);
-      self.postMessage({ type: 'quantityParsed', input: text, result });
-      return;
-    }
-    return _orig.call(this, e);
-  };
+  // Ao ensinar: já havia outro número para a mesma coisa?
+  function diferente(p) {
+    const q = p.object && !p.preposicao && p.polarity === 1 && !p.tempo && !p.context && !p.parcial && Numeros.quantidade(p.superficie?.o || p.object);
+    if (!q?.entidade || q.tipo !== 'cardinal') return null;
+    return factos(p.predicate, q.entidade).find(f => f.p.id !== p.id && mesma(f.sujeito, p.subject) && f.valor !== q.valor)?.p || null;
+  }
+  return { factos, resolver, responder, diferente };
 })();

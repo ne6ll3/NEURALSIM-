@@ -3,6 +3,8 @@ const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[\u030
 const tem = (texto, termo) => new RegExp(`(^|[^a-z0-9])(${norm(termo)})`).test(norm(texto));
 const frases = t => String(t).split(/[.!?→|]+/).map(s => s.trim()).filter(Boolean);
 const NAO_SEI = /nao sei|nao tenho (informacao|proposic|dados)|desconheco/;
+// "Em princípio, sim": uma regra geral aplicada ao caso, com reserva. Não é um "sim" nem um "não sei".
+const veredicto = t => /^em princípio, sim\b/i.test(t) ? 'talvezsim' : /^em princípio, não(?![a-zà-ú])/i.test(t) ? 'talveznao' : /^sim\b/i.test(t) ? 'sim' : /^(ainda )?não (sei|conheço)/i.test(t) ? 'naosei' : /^não\b/i.test(t) ? 'nao' : 'outro';
 const CONFLITO = /contradi|conflit|disseste algo diferente|incompativ/;
 
 // esperado: 'termos' | 'sim' | 'nao' | 'naosei' | 'conflito'
@@ -57,4 +59,4 @@ function factoGuardado(alvo, memoria) {
       alvo.relacao.some(r => tem(f.relacao, r)) && alvo.objecto.every(t => tem(obj.replace(/ENTITY_PERSON_/g, ''), t));
   });
 }
-module.exports = { pontuar, factoGuardado, norm, tem };
+module.exports = { veredicto, pontuar, factoGuardado, norm, tem };

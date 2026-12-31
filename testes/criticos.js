@@ -271,14 +271,24 @@ const CASOS = [
     await a.reabrir(); v.push(await c());
     return [v[0] === v[1] && v[1] === v[2] && v[3] > v[2] && v[3] === v[4] && v[4] === v[5] && v[5] < 1, `uma vez ${v[0]}; 5 perguntas e 5 repetições ${v[1]}; ficheiro sem origem ${v[2]}; outra fonte ${v[3]}; a mesma outra vez ${v[4]}; ao reabrir ${v[5]}`];
   })],
-  ['conversa_do_pedro', 'raciocinio', () => com(async a => {
-    const mal = [], { linhas } = require('./dados/conversa-pedro.json');
-    for (const [frase, padroes] of linhas) {
+  ...['conversa-pedro', 'conversa-pedro-2', 'conversa-pedro-3', 'conversa-pedro-4'].map((f, n) => ['conversa_do_pedro' + (n ? '_' + (n + 1) : ''), 'raciocinio', () => com(async a => {
+    const mal = [], { linhas } = require(`./dados/${f}.json`);
+    for (const [i, [frase, padroes]] of linhas.entries()) {
+      if (n && i === [0, 11, 23, 17][n]) await a.reabrir();                       // a regra ensinada tem de sobreviver
       const { texto } = await a.perguntar(frase); await a.inferir();
       if (/^Não guardei/.test(texto) || !texto || !padroes.every(p => new RegExp(p).test(texto))) mal.push(`"${frase}" → "${texto}"`);
     }
     return [mal.length === 0, `${linhas.length - mal.length}/${linhas.length} respostas${mal.map(m => '; ' + m).join('')}`];
-  })],
+  })]),
+  ['falha_de_rede_nao_muda_as_respostas', 'carga', async () => {
+    // Uma falha passageira é repetida; uma falha que fica fecha a conversa, em vez de responder sem os factos
+    const fs = require('fs'), alvo = 'aio-patch-propositions.js', bom = fs.readFileSync(require('path').join(__dirname, '..', 'Lab', alvo), 'utf8');
+    let falhas = 1; const estado = a => a.lab.pagina.evaluate(() => [modoSeguro, document.getElementById('btn-send').disabled]);
+    const substituir = { get [alvo]() { return falhas-- > 0 ? 'throw new Error("rede")' : bom; } };
+    const v = []; await com(async a => { v.push(await estado(a), (await a.ensinar('O sal é um mineral.')).texto); }, { substituir });
+    falhas = 99; await com(async a => { v.push(await estado(a)); }, { substituir });
+    return [String(v) === 'false,false,O sal é um mineral.,true,true', `falha passageira: ${v[0]} "${v[1]}"; falha permanente: modo seguro ${v[2][0]}, envio fechado ${v[2][1]}`];
+  }],
   ['excepcao_preservada_e_justificada', 'raciocinio', () => com(async a => {
     // O exemplo do Pedro: três factos, muita inferência, a página reaberta, e a regra geral a puxar no sentido contrário
     const factos = ['Os pinguins são aves.', 'As aves têm asas.', 'Os pinguins não voam.'], mal = [];

@@ -3,9 +3,9 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const LAB = path.join(__dirname, '..', 'Lab');
 const ctx = vm.createContext({ console });
-vm.runInContext(['lexico-pt-dados', 'lexico-pt-angola', 'aio-patch-lexico', 'aio-patch-interprete']
-  .map(f => fs.readFileSync(path.join(LAB, f + '.js'), 'utf8')).join('\n') + ';this.Interprete = Interprete; this.Lexico = Lexico', ctx);
-const { Interprete, Lexico } = ctx;
+vm.runInContext(['lexico-pt-dados', 'lexico-pt-angola', 'aio-patch-lexico', 'aio-patch-numeros', 'aio-patch-interprete']
+  .map(f => fs.readFileSync(path.join(LAB, f + '.js'), 'utf8')).join('\n') + ';this.Interprete = Interprete; this.Lexico = Lexico; this.Numeros = Numeros', ctx);
+const { Interprete, Lexico, Numeros } = ctx;
 
 const emLinha = a => ({ s: a.sujeito?.texto, r: a.verbo.lema.replace(' (passiva)', ''), o: a.objecto?.texto ?? null, neg: a.negada ? 1 : 0, q: a.parcial ? 1 : 0, ctx: a.contexto });
 function verificar([frase, esperado]) {
@@ -18,7 +18,7 @@ function verificar([frase, esperado]) {
     (e.neg || 0) === lido[i].neg && (e.q || 0) === lido[i].q && (e.ctx ? (lido[i].ctx || '').includes(e.ctx) : !lido[i].ctx));
   return { frase, ok, obtido };
 }
-module.exports = { verificar, Interprete, Lexico };
+module.exports = { verificar, Interprete, Lexico, Numeros };
 if (require.main === module) {
   const r = require(process.argv[2] ? path.resolve(process.argv[2]) : './dados/linguagem.json').frases.map(verificar);
   r.filter(x => !x.ok).forEach(x => console.log('--', x.frase, '→', x.obtido));

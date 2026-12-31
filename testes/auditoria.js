@@ -43,7 +43,10 @@ async function semGrafo(antes, mensagens) {
 module.exports = { estrutura, semGrafo };
 if (require.main === module) (async () => {
   const [depois, antes] = process.argv.slice(2).map(f => JSON.parse(fs.readFileSync(f)).tabelas);
-  console.log(estrutura(depois)); if (!antes) return;
+  console.log(estrutura(depois));
+  const a = await criarAgente();
+  try { await a.lab.abrirComMemoria(depois); console.log('grafo de conceitos', await a.lab.noWorker(() => ({ ...Conceitos.resumo(), 'referências por acertar': Conceitos.verificar().length }))); } finally { await a.fechar(); }
+  if (!antes) return;
   const ultimo = Math.max(...antes.episodes.map(e => e.timestamp)), novos = depois.episodes.filter(e => e.timestamp > ultimo);
   const r = await semGrafo(antes, novos.map(e => e.input));
   console.log(`${novos.length} mensagens repetidas: ${r.com.filter((x, i) => x === novos[i].response).length} com a resposta que ficou gravada, ${r.diferentes.length} mudam sem o grafo`);

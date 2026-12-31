@@ -91,6 +91,8 @@ const CommandParser = (() => {
     const confM = trimmed.match(/^\/confirmar\s*:\s*"([^"]+)"/i);
     if (confM) return { cmd: 'confirm', text: confM[1] };
     if (/^\/pendentes\s*$/i.test(trimmed)) return { cmd: 'pending' };
+    const grafoM = trimmed.match(/^\/grafo\s*(?::\s*["“”]([^"“”]+)["“”])?\s*$/i);
+    if (grafoM) return { cmd: 'graph', nome: grafoM[1] || null };
 
     // /mean com strength= opcional
     const meanM = trimmed.match(/\/mean\s*:\s*"([^"]+)"\s+(\S+)\s+"([^"]+)"(?:\s+strength\s*=\s*([\d.]+))?/i);
@@ -434,7 +436,7 @@ const CommandParser = (() => {
 // ============================================================================
 const KNOWN_COMMAND_VERBS = new Set([
   'incorrect','correct','mean','oppose','forget','why','catgmn',
-  'reconcile','walk','confirmar','patterns','antipattern','synaptic','name',
+  'reconcile','walk','confirmar','patterns','antipattern','synaptic','name','grafo',
 ]);
 
 function looksLikeBrokenCommand(text) {
@@ -486,6 +488,7 @@ function looksLikeBrokenCommand(text) {
           case 'correction': responseText = CommandParser.handleCorrection(parsed);  break;
           case 'confirm':    responseText = CommandParser.handleConfirm(parsed.text); break;
           case 'pending':    responseText = CommandParser.handlePending();           break;
+          case 'graph':      responseText = Conceitos.mostrar(parsed.nome);          break;
           case 'mean':       responseText = CommandParser.handleMean(parsed);        break;
           case 'oppose':     responseText = CommandParser.handleOppose(parsed);      break;
           case 'name':       responseText = CommandParser.handleName(parsed);        break;
@@ -494,7 +497,7 @@ function looksLikeBrokenCommand(text) {
           case 'catgmn_invalid': responseText = CommandParser.handleCatgmnInvalid(parsed); break;
           case 'why':        responseText = CommandParser.handleWhy(parsed.target);  break;
           default:
-            responseText = 'Comando não reconhecido: "' + parsed.raw + '". Disponíveis: /incorrect, /correct, //stop learn, //start learn, /mean, /oppose, /forget, /why, /confirmar, /pendentes, //pause, //resume.';
+            responseText = 'Comando não reconhecido: "' + parsed.raw + '". Disponíveis: /incorrect, /correct, //stop learn, //start learn, /mean, /oppose, /forget, /why, /confirmar, /pendentes, /grafo, //pause, //resume.';
         }
 
         self.postMessage({

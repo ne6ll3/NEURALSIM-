@@ -30,6 +30,7 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | `propositions` | factos, relações, inferência, resposta factual | núcleo, context | frase → proposição → resposta | 24 → 1 certas; 20 → 0 factos | **O coração do agente** |
 | `entityframe` | pronomes e nomes próprios | propositions | tokens → identidade | nenhum desde a Fase 2 | Usado para "eu" e "tu". Os nomes próprios passaram a ser guardados pelo nome |
 | `quantity` | associa cada número à entidade do facto e compara ("quem tem mais luas?") | numeros, interprete, propositions | pergunta → resposta com premissas | por medir | Refeito no PR 8: o campo que gravava não era lido por ninguém |
+| `conceitos` | grafo de conceitos: cada proposição aponta para os seus nós e cada nó para as suas proposições. `/grafo` mostra-o | numeros, lexico, propositions | proposição gravada → nós e ligações acertados | não se pode desligar: `propositions` chama-o | Entrega 3, primeira parte. Não grava nada: é refeito ao abrir. Ainda não muda respostas |
 | `estrutura` | acerta a forma antes da leitura ("entorno da", "Das 18 às 0 horas é noite", "Antes de sair, o João come") e, quando falta o verbo ou o sentido não é certo, diz o que falta em vez de guardar | lexico, numeros | frase → frase equivalente, ou pedido de esclarecimento | não se pode desligar | Entrega 2. Só lê |
 | `tempo` | responde a "quando", "às 20 horas" e "antes ou depois de", a partir dos factos guardados | estrutura, interprete, propositions | pergunta → resposta com premissas | sem ele, estas perguntas ficam sem resposta | Entrega 2. Só lê; o que falta (por exemplo, quando acaba) é dito |
 | `explorar` | "como é", "o que sabes de", proximidade entre conceitos | propositions | pergunta → resposta com razões | por medir | Só lê. A proximidade é calculada, nunca guardada |
@@ -65,6 +66,10 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 
 `node testes/auditoria.js memoria.json [memória anterior]` mede a relação entre os três. Na memória de 2026-12-31, os nós são
 mensagens inteiras, nenhuma proposição aponta para um nó, e as respostas não dependem do grafo.
+
+Desde a Entrega 3 há um segundo grafo, o de conceitos (`conceitos`), com um nó por entidade ou conceito e o índice nos dois
+sentidos. Na mesma memória dá 49 nós para as 75 proposições, sem órfãos. O antigo fica guardado e deixa de crescer: um nó
+novo já não é uma mensagem. Os dois só se distinguem nas tabelas: `nodes` e `synapses` são o antigo.
 A confiança da decisão e a da metacognição são estados internos: não dizem se a resposta está certa.
 
 ## Definições

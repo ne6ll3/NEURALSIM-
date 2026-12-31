@@ -1,5 +1,5 @@
 {
- "data": "2026-12-30",
+ "data": "2026-12-31",
  "rondas": 3,
  "estavel": true,
  "resumo": {
@@ -29,13 +29,13 @@
     }
    },
    "classes": {
-    "correcta": 19,
-    "recusa_indevida": 1,
-    "recusa_apropriada": 5
+    "correcta": 18,
+    "recusa_apropriada": 6,
+    "recusa_indevida": 1
    },
    "eco": 0,
    "coincidencia": 0,
-   "certasComRuido": 4,
+   "certasComRuido": 6,
    "factosCriadosPorPerguntas": 0
   },
   "guia": {
@@ -68,12 +68,12 @@
     }
    },
    "classes": {
-    "correcta": 35,
-    "recusa_apropriada": 15
+    "correcta": 34,
+    "recusa_apropriada": 16
    },
    "eco": 0,
    "coincidencia": 0,
-   "certasComRuido": 6
+   "certasComRuido": 9
   },
   "criticos": {
    "perguntas_nao_ensinam": true,
@@ -115,6 +115,7 @@
    "conversa_do_pedro_2": true,
    "conversa_do_pedro_3": true,
    "conversa_do_pedro_4": true,
+   "conversa_do_pedro_5": true,
    "falha_de_rede_nao_muda_as_respostas": true,
    "excepcao_preservada_e_justificada": true,
    "situacoes_inventadas": true,
@@ -122,24 +123,24 @@
   }
  },
  "desempenho": {
-  "arranqueVazioMs": 193,
-  "scriptsKB": 893,
+  "arranqueVazioMs": 128,
+  "scriptsKB": 902,
   "respostaVazio": {
-   "medianaMs": 1.9,
-   "p95Ms": 23.7
+   "medianaMs": 1.6,
+   "p95Ms": 15.5
   },
-  "escrita500FactosMs": 225,
+  "escrita500FactosMs": 134,
   "resposta500Factos": {
-   "medianaMs": 2.4,
-   "p95Ms": 6
+   "medianaMs": 1.4,
+   "p95Ms": 3.1
   },
-  "inferencia500FactosMs": 0.4,
-  "memoriaWorkerMB": 8.4,
-  "arranque500FactosMs": 272,
+  "inferencia500FactosMs": 0.3,
+  "memoriaWorkerMB": 9.2,
+  "arranque500FactosMs": 160,
   "nosNoTeste": 2000,
   "resposta2000Nos": {
-   "medianaMs": 79.5,
-   "p95Ms": 116.4
+   "medianaMs": 57.4,
+   "p95Ms": 81.6
   }
  }
 }

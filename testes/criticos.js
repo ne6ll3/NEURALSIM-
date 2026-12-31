@@ -39,7 +39,7 @@ const CASOS = [
     return [r.length <= 1, `${r.length} cópias após 5 ciclos`];
   }],
   ['inferencia_guarda_premissas', 'raciocinio', async () => {
-    const r = await inferencia([['chuva', 'CAUSES', 'humidade'], ['humidade', 'CAUSES', 'bolor']], 'chuva', 'bolor');
+    const r = await inferencia([['gato', 'CATEGORY', 'felino'], ['felino', 'CATEGORY', 'mamífero']], 'gato', 'mamífero');
     return [r.length === 1 && r[0].derivadoDe?.length === 2, descrever(r)];
   }],
   ['correccao_por_negacao', 'integridade', () => com(async a => {
@@ -48,10 +48,10 @@ const CASOS = [
     return [r.length === 1, descrever(sobre(await a.factos(), 'sol', 'planeta'))];
   })],
   ['correccao_invalida_dependentes', 'consistencia', () => com(async a => {
-    await a.ensinar('O fogo causa luz.'); await a.ensinar('A luz causa calor.'); await a.inferir();
-    const antes = sobre(await a.factos(), 'fogo', 'calor').filter(activa).length;
-    await a.corrigir('O fogo causa luz', 'O fogo causa som');
-    const depois = sobre(await a.factos(), 'fogo', 'calor').filter(activa).length;
+    await a.ensinar('O cobre é um metal.'); await a.ensinar('Os metais são materiais.'); await a.inferir();
+    const antes = sobre(await a.factos(), 'cobre', 'materia').filter(activa).length;
+    await a.corrigir('O cobre é um metal', 'O cobre é um gás');
+    const depois = sobre(await a.factos(), 'cobre', 'materia').filter(activa).length;
     return [antes === 1 && depois === 0, `conclusão dependente activa: antes ${antes}, depois ${depois}`];
   })],
   ['contradicao_nao_silencia', 'consistencia', () => com(async a => {
@@ -129,17 +129,17 @@ const CASOS = [
       `${criados} factos de perguntas; hipótese ${h?.situacao}; ${concluiu} conclusões dela; confirmada ${depois}`];
   })],
   ['contradicao_preserva_e_suspende', 'consistencia', () => com(async a => {
-    for (const f of ['A chuva causa lama.', 'A lama causa quedas.', 'O sal é um mineral.']) await a.ensinar(f);
+    for (const f of ['O melro é uma ave.', 'As aves são animais.', 'O sal é um mineral.']) await a.ensinar(f);
     await a.inferir();
-    const antes = sobre(await a.factos(), 'chuva', 'quedas').filter(activa).length;
-    const unica = sobre(await a.factos(), 'chuva', 'lama')[0].confianca; // nenhuma das versões pesa mais, e ambas menos do que sem oposição
-    const r = await a.ensinar('A chuva não causa lama.');
+    const antes = sobre(await a.factos(), 'melro', 'anima').filter(activa).length;
+    const unica = sobre(await a.factos(), 'melro', 'ave')[0].confianca; // nenhuma das versões pesa mais, e ambas menos do que sem oposição
+    const r = await a.ensinar('O melro não é uma ave.');
     await a.reabrir(); await a.inferir();
-    const fs = await a.factos(), par = sobre(fs, 'chuva', 'lama');
-    const suspensa = sobre(fs, 'chuva', 'quedas').every(f => f.situacao === 'pendente');
+    const fs = await a.factos(), par = sobre(fs, 'melro', 'ave');
+    const suspensa = sobre(fs, 'melro', 'anima').every(f => f.situacao === 'pendente');
     const outro = (await a.perguntar('O que é o sal?')).texto;
-    await a.corrigir('A chuva não causa lama', 'A chuva causa lama');
-    const volta = sobre(await a.factos(), 'chuva', 'quedas').filter(activa).length;
+    await a.corrigir('O melro não é uma ave', 'O melro é uma ave');
+    const volta = sobre(await a.factos(), 'melro', 'anima').filter(activa).length;
     const ok = antes === 1 && /contradi/i.test(r.texto) && par.length === 2 && par.every(f => f.situacao === 'contestado' && f.confianca === par[0].confianca && f.confianca < unica) &&
       suspensa && /mineral/.test(outro) && volta === 1;
     return [ok, `${par.length} versões guardadas (${par.map(f => f.situacao)}); dependente suspensa: ${suspensa}; outro tema: "${outro}"; recuperada após esclarecer: ${volta}`];
@@ -172,7 +172,7 @@ const CASOS = [
     const nomes = fs => fs.map(f => `${f.sujeito} ${f.polaridade < 0 ? 'não ' : ''}${f.relacao} ${f.objecto}`).sort();
     const mas = fs => fs.filter(f => /^quarentena/.test(f.motivo || ''));
     const f1 = await a.factos(), q = nomes(mas(f1));
-    const esperado = ['carro HAS asas', 'causa CAUSES inundações', 'cão IS pele', 'fogo CAUSES frio', 'pardal HAS asas',
+    const esperado = ['carro HAS asas', 'causa CAUSES inundações', 'cão IS pele', 'fogo CAUSES evaporação', 'fogo CAUSES frio', 'pardal HAS asas',
       'tubarão não IS vertebrado', 'x1 IS x3', 'x1 IS x3'];
     const copias = await a.lab.noWorker(async () => (await MemoryBackup.listar()).map(c => [c.total, MemoryBackup.verificar(c)]));
     await a.reabrir();
@@ -259,7 +259,7 @@ const CASOS = [
     await a.inferir(); const antes = sobre(await a.factos(), 'kako', 'penas').filter(activa).length;
     await a.ensinar('O kiwi não tem penas.'); await a.inferir(); await a.reabrir();
     const fs = sobre(await a.factos(), 'kako', 'penas'), r = (await a.perguntar('O Kako tem penas?')).texto;
-    return [antes === 1 && !fs.some(f => activa(f) && f.polaridade === 1 && f.situacao === 'inferido') && /^Não:/.test(r) && /kiwi/.test(r), `antes ${antes}; depois: ${fs.map(f => `${f.polaridade} ${f.situacao}`)}; "${r}"`];
+    return [antes === 1 && !fs.some(f => activa(f) && f.polaridade === 1 && f.situacao === 'inferido') && /^Em princípio, não:/.test(r) && /kiwi/.test(r), `antes ${antes}; depois: ${fs.map(f => `${f.polaridade} ${f.situacao}`)}; "${r}"`];
   })],
   ['confianca_vem_de_fontes_e_nao_do_uso', 'consistencia', () => com(async a => {
     const c = async () => sobre(await a.factos(), 'sal', 'mineral')[0].confianca, v = [];
@@ -271,10 +271,10 @@ const CASOS = [
     await a.reabrir(); v.push(await c());
     return [v[0] === v[1] && v[1] === v[2] && v[3] > v[2] && v[3] === v[4] && v[4] === v[5] && v[5] < 1, `uma vez ${v[0]}; 5 perguntas e 5 repetições ${v[1]}; ficheiro sem origem ${v[2]}; outra fonte ${v[3]}; a mesma outra vez ${v[4]}; ao reabrir ${v[5]}`];
   })],
-  ...['conversa-pedro', 'conversa-pedro-2', 'conversa-pedro-3', 'conversa-pedro-4'].map((f, n) => ['conversa_do_pedro' + (n ? '_' + (n + 1) : ''), 'raciocinio', () => com(async a => {
+  ...['conversa-pedro', 'conversa-pedro-2', 'conversa-pedro-3', 'conversa-pedro-4', 'conversa-pedro-5'].map((f, n) => ['conversa_do_pedro' + (n ? '_' + (n + 1) : ''), 'raciocinio', () => com(async a => {
     const mal = [], { linhas } = require(`./dados/${f}.json`);
     for (const [i, [frase, padroes]] of linhas.entries()) {
-      if (n && i === [0, 11, 23, 17][n]) await a.reabrir();                       // a regra ensinada tem de sobreviver
+      if (n && i === [0, 11, 23, 17, 20][n]) await a.reabrir();                       // a regra ensinada tem de sobreviver
       const { texto } = await a.perguntar(frase); await a.inferir();
       if (/^Não guardei/.test(texto) || !texto || !padroes.every(p => new RegExp(p).test(texto))) mal.push(`"${frase}" → "${texto}"`);
     }
@@ -298,7 +298,7 @@ const CASOS = [
     const nuncaVoam = async () => { const v = (await a.factos()).filter(f => tem(f.sujeito, 'pingui') && /voar/.test(f.relacao) && f.polaridade === 1); if (v.length) mal.push('concluiu ' + descrever(v)); };
     const repetir = async () => { for (let i = 0; i < 20; i++) await a.inferir(); await a.reabrir(); await a.inferir(); await conservados(); await nuncaVoam(); };
     for (const f of factos) await a.ensinar(f);
-    await repetir(); await exigir('Os pinguins voam?', /^Não\./); await exigir('Os pinguins têm asas?', /^Sim/, /são aves/, /aves têm asas/);
+    await repetir(); await exigir('Os pinguins voam?', /^Não\./); await exigir('Os pinguins têm asas?', /^Em princípio, sim/, /são aves/, /aves têm asas/);
     for (const regra of ['As aves podem voar.', 'As aves voam.', 'Todas as aves voam.']) {
       await a.ensinar(regra); await repetir();
       await exigir('Os pinguins voam?', /^Não\./, /excepção/, /aves (podem voar|voam)/);

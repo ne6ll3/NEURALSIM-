@@ -1481,8 +1481,21 @@ const PropResponseBuilder = (() => {
       return pacote(`${inicio}. Disseste-me que "${citar(r.corrigida)}" estava errado.${certa}`, r);
     }
     if (r.directo) return pacote(`${inicio}. ${PropResponseBuilder.propToSentence(r.premissas[0], lang)}${excepcao(PropositionStore.regraContrariada(q, r.veredicto))}`, r);
+    if (r.excepcoes) return comReserva(q, r);
     const c = conclusao(q, r.veredicto === 1);
     return pacote(`${inicio}${c ? ': ' + c : ''}, porque ${razoes(r.premissas)}${regraDita(r)}.`, r);
+  }
+  // Herdado de uma classe sem "todos": a premissa admite excepções, e a conclusão também
+  function comReserva(q, r) {
+    const sim = (r.veredicto === 1) !== !!q.negada, c = conclusao(q, r.veredicto === 1);
+    const fora = r.noO || !r.no || r.no === PropositionStore.chave(q.sujeito.texto) ? [] : [...new Set(PropositionStore.membros(r.no, q, -r.veredicto).map(m => m.nome))].slice(0, 3);
+    return pacote(`Em princípio, ${sim ? 'sim' : 'não'}${c ? ': ' + c : ''}, porque ${razoes(r.premissas)}. ${r.regras.includes('transitiva') ? 'Segue-se de uma cadeia' : 'É uma regra geral'} (${enumerar(r.regras.map(x => CATALOGO[x].nome))}) e pode haver excepções${fora.length ? ` (já conheço: ${enumerar(fora.map(inicioMinusculo))})` : ''}.`, r);
+  }
+  // A causa B e B causa C: a cadeia é uma pista, e não uma prova
+  function soCadeia(q, ps) {
+    const pode = q.verbo.modal === 'poder', c = conclusao({ ...q, negada: false }, true), de = ps.every(p => /^(REQUIRES|depender)/.test(p.relation)) ? 'dependências' : 'causas';
+    return desconhecido(pode ? `Não sei ao certo, mas é uma possibilidade: ${razoes(ps)}. Uma cadeia de ${de} não chega para o provar.`
+      : `Não sei ao certo. Sei que ${razoes(ps)}, mas uma cadeia de ${de} não chega para concluir que ${c || 'seja assim'}. Se for verdade, ensina-mo.`, ps);
   }
   // Uma regra geral ("os líquidos congelam") dá uma resposta com reserva, e nunca um "sim" categórico
   function presumida(q, g, lang, porque = false) {
@@ -1541,6 +1554,7 @@ const PropResponseBuilder = (() => {
     return v.length ? varias(v.slice(0, 3).map(r => ({ ...r, text: r.text.replace(/^(Em princípio, )?(?:sim|não): (.)/i, (_, p, c) => p ? p + c : c.toUpperCase()) }))) : null;
   }
   const naoGarante = (g, todos) => `Não sei ao certo. Sei que ${razoes(g.premissas)}, mas isso é dito em geral e ${todos ? 'não sei se vale para todos' : 'pode não valer neste caso'}.`;
+  const exceptuada = g => `Não sei ao certo. A regra geral é que ${citar(g.premissas.at(-1))}, mas ensinaste-me uma excepção: ${citar(g.excepto)}.`;
   const desconhecido = (text, props = []) => ({ text, props, confidence: 0.5, source: 'none', relation: null, isUnknown: true });
 
   const varias = rs => rs.some(r => !r) ? null
@@ -1601,6 +1615,18 @@ const PropResponseBuilder = (() => {
   }
   const dizerFrases = (ps, lang) => [...new Set(ps.map(p => propToSentence(p, lang)))].join(' ');
 
+  // "É necessariamente...?": só o que se segue de regras sem excepções é necessário
+  function necessario(texto, lang) {
+    const N = /[ ,]+(necessariamente|obrigatoriamente|forçosamente)(?=[ ,?.!]|$)/i; if (!N.test(texto)) return null;
+    const l = Interprete.perguntar(limpa(texto.replace(N, '')) + '?').filter(q => q.falta === null && q.sujeito && !q.negada); if (!l.length) return null;
+    const [q, r] = l.map(q => [q, PropositionStore.provar(q)]).sort((a, b) => !!(b[1].veredicto || b[1].geral) - !!(a[1].veredicto || a[1].geral))[0], c = conclusao(q, true), g = r.geral;
+    if (r.veredicto === -1 || g?.polaridade === -1) return responder(limpa(texto.replace(N, '')) + '?', lang);
+    if (r.directo && !Raciocinio.sempre(r.premissas[0])) return pacote(`Não posso dizer que seja necessário. Sei que ${razoes(r.premissas)}, porque me foi ensinado, mas não sei se tem de ser assim.`, { ...r, veredicto: 0 });
+    if (r.veredicto && !r.excepcoes) return pacote(`Sim, se o que me ensinaste estiver certo: ${razoes(r.premissas)}, sem excepções.`, r);
+    if (r.veredicto || (g && !g.fraco)) return pacote(`Não necessariamente. Em princípio, ${c || 'sim'}, porque ${razoes(r.premissas)}, mas isso é dito em geral e pode haver excepções.`, { ...r, veredicto: 0 });
+    return null;
+  }
+
   function perguntado(entrada, lang) {
     const x = expandir(entrada);
     if (x.sem) return desconhecido(x.sem);
@@ -1608,7 +1634,9 @@ const PropResponseBuilder = (() => {
     const extra = (typeof Quantidades !== 'undefined' && Quantidades.responder(x.texto)) || (typeof Explorar !== 'undefined' && Explorar.responder(x.texto));
     if (extra) { lembrar(x.texto); return extra.isUnknown ? desconhecido(extra.text, extra.props) : { relation: null, confidence: 0.5, source: 'inferred', ...extra }; }
     if (!x.porque) lembrar(x.texto);
+    else { const k = PropositionStore.getActiveConflict(limpa(x.texto).toLowerCase().split(/\s+/)); if (k) return responderConflito(k, lang); }
     _dito = null;
+    const certeza = necessario(x.texto, lang); if (certeza) return certeza;
     let r = responder(x.texto, lang);
     if (!r || r.isUnknown) {
       const formas = Interprete.outrasFormas(x.texto).map(t => [t, responder(t, lang)]);
@@ -1655,12 +1683,14 @@ const PropResponseBuilder = (() => {
         const directa = fechadas.filter(q => q.verbo.modal === 'poder').map(q => ({ ...q, verbo: { ...q.verbo, lema: q.verbo.lema.replace(/^poder /, ''), modal: null } }))
           .map(q => PropositionStore.provar(q)).find(r => r.directo && r.veredicto === -g.polaridade);
         const [qg] = provas.find(([, r]) => r.geral);
+        if (g.excepto) return desconhecido(exceptuada(g), [...g.premissas, g.excepto]);
         if (!g.fraco && !directa && !qg.quantificador) return presumida(qg, g, lang);
         return desconhecido(naoGarante(g, qg.quantificador === 'todos') + (directa ? ` Também me ensinaste que ${razoes(directa.premissas)}.` : ''), g.premissas);
       }
       const quase = provas.find(([, r]) => r.porSaber);
       if (quase) return quaseRegra(quase[0], quase[1].porSaber);
       const dentro = fechadas.map(q => peloConteudo(q, lang)).find(Boolean); if (dentro) return dentro;
+      const elos = provas.find(([, r]) => r.cadeia); if (elos) return soCadeia(elos[0], elos[1].cadeia);
       // Não se sabe se acontece, mas sabe-se que pode acontecer
       for (const q of fechadas.filter(q => !q.verbo.modal && !q.verbo.tempo && !q.verbo.comparacao && !/^(ser|estar|ter)$/.test(q.verbo.lema))) {
         const pq = { ...q, negada: false, verbo: { ...q.verbo, lema: 'poder ' + q.verbo.lema, modal: 'poder', superficie: (/m$/.test(q.verbo.superficie) ? 'podem ' : 'pode ') + q.verbo.lema } }, r = PropositionStore.provar(pq);
@@ -1702,6 +1732,8 @@ const PropResponseBuilder = (() => {
     for (const q of abertas.filter(q => q.razao && q.sujeito)) {
       const r = PropositionStore.provar(q);
       if (r.porSaber) return quaseRegra(q, r.porSaber);
+      if (r.geral?.excepto) return desconhecido(exceptuada(r.geral), [...r.geral.premissas, r.geral.excepto]);
+      if (r.cadeia) return soCadeia(q, r.cadeia);
       if (r.geral && !r.geral.fraco) return presumida({ ...q, negada: false }, r.geral, lang, (r.geral.polaridade === -1) === !!q.negada);
       if (!r.veredicto && !r.conflito && !r.geral) {
         const s = conclusao({ ...q, negada: false }, true);
@@ -1738,7 +1770,7 @@ const PropResponseBuilder = (() => {
       if (h.certos.length) {
         const frases = h.certos.slice(0, 3).map(({ p, r }) => {
           const s = q.sujeito.superficie, v = p.superficie, c = [s, p.polarity === -1 ? 'não' : '', q.verbo.superficie, v?.o || p.object].filter(Boolean).join(' ');
-          return (/^(eu|tu)$/.test(q.sujeito.pronome || '') ? '' : c.charAt(0).toUpperCase() + c.slice(1) + ', ') + `porque ${razoes(r.premissas)}${regraDita(r)}.`;
+          return (/^(eu|tu)$/.test(q.sujeito.pronome || '') ? '' : (r.excepcoes ? 'Em princípio, ' + inicioMinusculo(c.charAt(0).toUpperCase() + c.slice(1)) : c.charAt(0).toUpperCase() + c.slice(1)) + ', ') + `porque ${razoes(r.premissas)}${regraDita(r)}.`;
         });
         return pacote(frases.join(' '), h.certos[0].r);
       }

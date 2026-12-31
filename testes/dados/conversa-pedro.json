@@ -31,8 +31,8 @@
 ["Por que a terra é um planeta?", ["ensinado"]],
 ["Como sabes que a terra é um planeta?", ["ensinado"]],
 ["Porque é que a terra não tem luz própria?", ["^Porque", "planeta não tem luz própria"]],
-["Porque a terra tem luz própria?", ["^Não:"]],
+["Porque a terra tem luz própria?", ["^Em princípio, não:"]],
 ["Porque a terra é uma estrela?", ["^Não sei"]],
 ["Um planeta tem uma forma esférica.", ["^Um planeta tem uma forma esférica\\.$"]],
-["Júpiter tem uma forma esférica?", ["^Sim", "planeta tem uma forma"]]
+["Júpiter tem uma forma esférica?", ["^Em princípio, sim", "planeta tem uma forma"]]
 ]}

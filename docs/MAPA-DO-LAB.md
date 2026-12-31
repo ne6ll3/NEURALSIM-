@@ -59,6 +59,12 @@ O ensino (`PropositionStore.teach`) também é envolvido em cadeia: patternlayer
 | "Em princípio, sim/não" | segue-se de uma regra geral sem "todos" ("os líquidos congelam"). Vence a classe mais próxima, e uma excepção vence sempre. Não é guardada nem serve de premissa |
 | "Não sei" | nada do que foi ensinado o permite dizer, ou há duas regras gerais opostas |
 
+## Grafo, sinapses e proposições
+
+`node testes/auditoria.js memoria.json [memória anterior]` mede a relação entre os três. Na memória de 2026-12-31, os nós são
+mensagens inteiras, nenhuma proposição aponta para um nó, e as respostas não dependem do grafo.
+A confiança da decisão e a da metacognição são estados internos: não dizem se a resposta está certa.
+
 ## Definições
 
 "Um Y é um X que A, B e C" guarda a frase inteira e liga-a aos factos A, B e C (campo `definicao` do facto "Y é X").
@@ -112,8 +118,10 @@ O catálogo está no início de `Lab/aio-patch-raciocinio.js`. Uma relação que
 | classe | o pardal é uma ave, a ave é um animal → o pardal é um animal | sempre |
 | universal | todos os metais conduzem → o cobre conduz | só com "todos" ou "nenhum" |
 | com condições | todo o corpo celeste que não tem luz própria e tem luas é um planeta; quem tem asas voa | só com todas as condições provadas; se falta uma, a resposta diz qual |
-| herança | a ave tem asas → o pardal tem asas | `ter`, `conter`, `precisar de` e qualidades; pode haver excepções |
-| transitiva | o fogo causa fumo, o fumo causa tosse | `causar`, `fazer parte de`, `conter`, `precisar de`, `permitir`, `ficar em` |
+| herança | a ave tem asas → o pardal tem asas | `ter`, `conter`, `precisar de` e qualidades; dá "em princípio", e o que se conclui a partir dela também |
+| transitiva | o dedo faz parte da mão, a mão faz parte do corpo | `ficar em` (certa); `fazer parte de` e `conter` (em princípio) |
+| cadeia (não conclui) | a energia gera fogo, o fogo causa destruição | `causar`, `permitir`, `precisar de`, `depender de`: mostra a cadeia e responde "não sei ao certo" |
+| circunstância contrariada | os líquidos congelam a 0 ºC, o álcool não congela a 0 ºC | a regra deixa de servir para o álcool, também noutros valores |
 | comparação | mais alto do que | com a mesma qualidade; também responde "não" ao contrário |
 | simétrica | opõe-se a, é parecido com | nos dois sentidos, sem encadear |
 | inversa | o dedo faz parte da mão → a mão tem dedos | só neste sentido |

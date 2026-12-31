@@ -75,19 +75,29 @@ const Quantidades = (() => {
   const PONTO = [[/^ponto de (congela(ção|mento)|solidificação)$/, 'congelar'], [/^ponto de (fusão|derretimento)$/, 'derreter'], [/^ponto de (ebulição|fervura)$/, 'ferver']];
   const aberto = (i, verbo) => !i.ponto ? i : LADO[verbo] === -1 ? { ...i, min: -Infinity, incMin: false, abriu: true } : { ...i, max: Infinity, incMax: false, abriu: true };
 
+  // O que não congela a 0 também não congela a 10
+  const fechado = (i, verbo) => !i.ponto ? i : LADO[verbo] === -1 ? { ...i, max: Infinity, incMax: false, abriu: true } : { ...i, min: -Infinity, incMin: false, abriu: true };
+  // O facto diz o contrário da regra num valor que a regra abrange?
+  const textoDe = p => [p.context, p.superficie?.o, ...(p.complementos || [])].filter(Boolean).join(' ');
+  function excepciona(regra, facto) {
+    if (!LADO[regra.predicate]) return false;
+    const a = Numeros.intervalo(textoDe(regra)), b = Numeros.intervalo(textoDe(facto));
+    return !!a && !!b && Numeros.dentro(b, aberto(a, regra.predicate));
+  }
+
   // Os limites ensinados para este verbo, do próprio e depois das classes acima
-  function limites(sujeito, verbo) {
+  function limites(sujeito, verbo, sinal = 1) {
     const v = [], todos = PropositionStore.ensinados();
     PropositionStore.acima(sujeito).forEach((k, nivel) => {
       const via = nivel ? PropositionStore.caminho(sujeito, k) : [];
       for (const p of todos) {
-        if (p.tempo || p.parcial || p.polarity !== 1) continue;
+        if (p.tempo || p.parcial || p.polarity !== sinal) continue;
         let t = null;
         const ponto = String(p.subject).match(/^(ponto de \S+) d(?:e|[oa]s?) (.+)$/);
         if (ponto && PropositionStore.chave(ponto[2]) === k && PONTO.some(([r, x]) => x === verbo && r.test(ponto[1]))) t = p.superficie?.o || p.object;
         else if (p.predicate === verbo && PropositionStore.chave(p.subject) === k && (!p.object || p.preposicao)) t = [p.context, p.superficie?.o, ...(p.complementos || [])].filter(Boolean).join(' ');
         else if (p.predicate === verbo && !p.preposicao && p.object && PropositionStore.chave(p.object) === k) t = `${p.superficie?.s || p.subject}`;
-        const i = t && Numeros.intervalo(t); if (i && (i.unidade || 'graus') === 'graus') v.push({ i: aberto(i, verbo), nivel, premissas: [...via, p] });
+        const i = t && Numeros.intervalo(t); if (i && (i.unidade || 'graus') === 'graus') v.push({ i: sinal === 1 ? aberto(i, verbo) : fechado(i, verbo), dito: i, nivel, premissas: [...via, p] });
       }
     });
     return v;
@@ -108,16 +118,23 @@ const Quantidades = (() => {
     if (!s || !Interprete.eNome(s)) return null;
     s = s.replace(/^(O|A|Os|As) /, x => x.toLowerCase());
     const resto = ws.slice(k + 1).join(' '), valor = resto && Numeros.intervalo(resto) ? ' ' + resto : '';
-    const ls = limites(semArtigo(s), verbo); if (!ls.length) return null;
+    const ls = limites(semArtigo(s), verbo), nega = limites(semArtigo(s), verbo, -1); if (!ls.length && !nega.length) return null;
     const perto = ls.filter(l => l.nivel === ls[0].nivel), dizer = l => l.premissas.map(x => PropResponseBuilder.citar(x));
     const f = Lexico.conjugar(verbo, 'p', /^(os|as) /i.test(s) ? '3p' : '3s'), junta = v => v.length < 2 ? v.join('') : v.slice(0, -1).join(', ') + ' e ' + v.at(-1);
     const faixa = i => i.min === -Infinity ? `${i.incMax ? `${i.max} ºC ou menos` : `menos de ${i.max} ºC (o próprio ${i.max} não conta)`}` : i.max === Infinity ? `${i.incMin ? `${i.min} ºC ou mais` : `mais de ${i.min} ºC (o próprio ${i.min} não conta)`}` : `${i.min} a ${i.max} ºC`;
-    const sim = perto.find(l => Numeros.dentro(p, l.i)), reserva = perto[0].nivel ? 'Em princípio, ' : '', cap = x => reserva ? x : x.charAt(0).toUpperCase() + x.slice(1);
+    const sim = perto.find(l => Numeros.dentro(p, l.i)), reserva = perto[0]?.nivel ? 'Em princípio, ' : '', cap = x => reserva ? x : x.charAt(0).toUpperCase() + x.slice(1);
+    const GERAL = ' É uma regra geral e pode haver excepções.', regra = reserva ? GERAL : '';
     const pr = l => ({ props: l.premissas.slice(0, 6), source: 'inferred' });
-    if (sim) return { ...pr(sim), text: `${reserva}${cap(negada ? 'não' : 'sim')}: ${s} ${f}${valor}, porque ${junta(dizer(sim))}${sim.i.ponto && p.ponto && sim.i.max !== p.max && sim.i.min !== p.min ? `, e isso vale para ${faixa(sim.i)}` : ''}.` };
+    // O que se ensinou que não acontece passa à frente da regra da classe
+    const contra = nega.filter(n => !ls.length || n.nivel < ls[0].nivel), nunca = contra.find(n => Numeros.dentro(p, n.i));
+    if (nunca) { const r = nunca.nivel ? 'Em princípio, ' : '', d = negada ? 'sim' : 'não'; return { ...pr(nunca), text: `${r}${r ? d : cap(d).replace(/^./, x => x.toUpperCase())}: ${s} não ${f}${valor}${nunca.nivel || nunca.dito.min !== p.min || nunca.dito.max !== p.max ? `, porque ${junta(dizer(nunca))}` : ''}.${r ? GERAL : ''}` }; }
+    if (!ls.length) return null;
+    const falha = contra.find(n => perto.some(l => Numeros.dentro(n.dito, l.i)));
+    if (falha) return { ...pr(falha), isUnknown: true, text: `Não sei ao certo. A regra geral é que ${junta(dizer({ premissas: perto[0].premissas.slice(-1) }))}, mas ensinaste-me uma excepção: ${junta(dizer(falha))}. Não sei a partir de que valor ${s} ${f}.` };
+    if (sim) return { ...pr(sim), text: `${reserva}${cap(negada ? 'não' : 'sim')}: ${s} ${f}${valor}, porque ${junta(dizer(sim))}${sim.i.ponto && p.ponto && sim.i.max !== p.max && sim.i.min !== p.min ? `, e isso vale para ${faixa(sim.i)}` : ''}.${regra}` };
     // Fora de um ponto de mudança sabe-se que não; fora de "temperatura negativa" só se sabe que não foi dito
     const nao = perto.every(l => Numeros.separados(p, l.i)), firme = perto.find(l => l.i.ponto);
-    if (nao && firme) return { ...pr(firme), text: `${reserva}${cap(negada ? 'sim' : 'não')}: ${s} não ${f}${valor}, porque ${junta(dizer(firme))}, e isso vale para ${faixa(firme.i)}.` };
+    if (nao && firme) return { ...pr(firme), text: `${reserva}${cap(negada ? 'sim' : 'não')}: ${s} não ${f}${valor}, porque ${junta(dizer(firme))}, e isso vale para ${faixa(firme.i)}.${regra}` };
     const l = perto[0];
     return { ...pr(l), isUnknown: true, text: nao ? `Não sei ao certo. Sei que ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. O valor da tua pergunta fica de fora.` : `Depende: ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. Só parte dos valores da tua pergunta está aí.` };
   }
@@ -128,5 +145,5 @@ const Quantidades = (() => {
     if (!q?.entidade || q.tipo !== 'cardinal') return null;
     return factos(p.predicate, q.entidade).find(f => f.p.id !== p.id && mesma(f.sujeito, p.subject) && f.valor !== q.valor)?.p || null;
   }
-  return { factos, resolver, responder, diferente };
+  return { factos, resolver, excepciona, responder, diferente };
 })();

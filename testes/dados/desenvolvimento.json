@@ -405,7 +405,7 @@
    "id": "d19",
    "categoria": "inferência",
    "pergunta": "O fogo causa evaporação?",
-   "esperado": "sim",
+   "esperado": "naosei",
    "termos": [
     "fogo",
     "evaporação"

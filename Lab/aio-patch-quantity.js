@@ -123,17 +123,18 @@ const Quantidades = (() => {
     const f = Lexico.conjugar(verbo, 'p', /^(os|as) /i.test(s) ? '3p' : '3s'), junta = v => v.length < 2 ? v.join('') : v.slice(0, -1).join(', ') + ' e ' + v.at(-1);
     const faixa = i => i.min === -Infinity ? `${i.incMax ? `${i.max} ºC ou menos` : `menos de ${i.max} ºC (o próprio ${i.max} não conta)`}` : i.max === Infinity ? `${i.incMin ? `${i.min} ºC ou mais` : `mais de ${i.min} ºC (o próprio ${i.min} não conta)`}` : `${i.min} a ${i.max} ºC`;
     const sim = perto.find(l => Numeros.dentro(p, l.i)), reserva = perto[0]?.nivel ? 'Em princípio, ' : '', cap = x => reserva ? x : x.charAt(0).toUpperCase() + x.slice(1);
+    const GERAL = ' É uma regra geral e pode haver excepções.', regra = reserva ? GERAL : '';
     const pr = l => ({ props: l.premissas.slice(0, 6), source: 'inferred' });
     // O que se ensinou que não acontece passa à frente da regra da classe
     const contra = nega.filter(n => !ls.length || n.nivel < ls[0].nivel), nunca = contra.find(n => Numeros.dentro(p, n.i));
-    if (nunca) { const r = nunca.nivel ? 'Em princípio, ' : '', d = negada ? 'sim' : 'não'; return { ...pr(nunca), text: `${r}${r ? d : cap(d).replace(/^./, x => x.toUpperCase())}: ${s} não ${f}${valor}${nunca.nivel || nunca.dito.min !== p.min || nunca.dito.max !== p.max ? `, porque ${junta(dizer(nunca))}` : ''}.` }; }
+    if (nunca) { const r = nunca.nivel ? 'Em princípio, ' : '', d = negada ? 'sim' : 'não'; return { ...pr(nunca), text: `${r}${r ? d : cap(d).replace(/^./, x => x.toUpperCase())}: ${s} não ${f}${valor}${nunca.nivel || nunca.dito.min !== p.min || nunca.dito.max !== p.max ? `, porque ${junta(dizer(nunca))}` : ''}.${r ? GERAL : ''}` }; }
     if (!ls.length) return null;
     const falha = contra.find(n => perto.some(l => Numeros.dentro(n.dito, l.i)));
     if (falha) return { ...pr(falha), isUnknown: true, text: `Não sei ao certo. A regra geral é que ${junta(dizer({ premissas: perto[0].premissas.slice(-1) }))}, mas ensinaste-me uma excepção: ${junta(dizer(falha))}. Não sei a partir de que valor ${s} ${f}.` };
-    if (sim) return { ...pr(sim), text: `${reserva}${cap(negada ? 'não' : 'sim')}: ${s} ${f}${valor}, porque ${junta(dizer(sim))}${sim.i.ponto && p.ponto && sim.i.max !== p.max && sim.i.min !== p.min ? `, e isso vale para ${faixa(sim.i)}` : ''}.` };
+    if (sim) return { ...pr(sim), text: `${reserva}${cap(negada ? 'não' : 'sim')}: ${s} ${f}${valor}, porque ${junta(dizer(sim))}${sim.i.ponto && p.ponto && sim.i.max !== p.max && sim.i.min !== p.min ? `, e isso vale para ${faixa(sim.i)}` : ''}.${regra}` };
     // Fora de um ponto de mudança sabe-se que não; fora de "temperatura negativa" só se sabe que não foi dito
     const nao = perto.every(l => Numeros.separados(p, l.i)), firme = perto.find(l => l.i.ponto);
-    if (nao && firme) return { ...pr(firme), text: `${reserva}${cap(negada ? 'sim' : 'não')}: ${s} não ${f}${valor}, porque ${junta(dizer(firme))}, e isso vale para ${faixa(firme.i)}.` };
+    if (nao && firme) return { ...pr(firme), text: `${reserva}${cap(negada ? 'sim' : 'não')}: ${s} não ${f}${valor}, porque ${junta(dizer(firme))}, e isso vale para ${faixa(firme.i)}.${regra}` };
     const l = perto[0];
     return { ...pr(l), isUnknown: true, text: nao ? `Não sei ao certo. Sei que ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. O valor da tua pergunta fica de fora.` : `Depende: ${junta(dizer(l))}, ou seja, com ${faixa(l.i)}. Só parte dos valores da tua pergunta está aí.` };
   }

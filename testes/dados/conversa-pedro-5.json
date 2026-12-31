@@ -52,5 +52,8 @@
 ["Todos os pinguins voam?", ["^Não"]],
 ["O João tem um carro.", []],
 ["O João não tem um carro.", ["contradição"]],
-["Porque?", ["contradição"]]
+["Porque?", ["contradição"]],
+["A temperatura negativa congela os líquidos.", []],
+["O sumo é um líquido.", []],
+["O sumo congela a -5 graus?", ["^Em princípio, sim", "porque o sumo é um líquido", "É uma regra geral e pode haver excepções"]]
 ]}

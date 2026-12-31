@@ -22,7 +22,7 @@ const PATCHES = ['lexico', 'numeros', 'interprete', 'raciocinio', 'context', 'se
 let modoSeguro = false, tentativas = 0;
 // Muda sempre que muda um ficheiro do agente. Sem isto, logo a seguir a uma actualização
 // o telemóvel pode juntar ficheiros novos com antigos que ainda tem guardados.
-const VERSAO = '9e38f64852';
+const VERSAO = '5aae33fec4';
 
 function initWorker() {
   try {

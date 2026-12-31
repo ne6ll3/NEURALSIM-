@@ -39,7 +39,7 @@ const Estrutura = (() => {
 
   // ── Uma só forma ──────────────────────────────────────────────────────────
   function canonico(entrada) {
-    let t = String(entrada);
+    let t = String(entrada).replace(/(^|\s)([oa]s?) \2 (?=\S)/gi, '$1$2 ');   // "a a lua"
     // "gira entorno da Terra", "envolta da", "ao volta do": a expressão é "em torno de" e "à volta de"
     t = t.replace(/(?<!(?:^|\s)(?:o|no|do|ao|um|seu|este|esse)\s)\bentorno (?=d[eoa]s?\s)/gi, 'em torno ').replace(/(?<=\s)(?:envolt[oa]|ao volta) (?=d[eoa]s?\s)/gi, 'à volta ')
       .replace(/(?<=\s)envolt[oa] a(o|os) (?=\S)/gi, 'à volta d$1 ')

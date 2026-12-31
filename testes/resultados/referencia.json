@@ -119,6 +119,7 @@
    "conversa_do_pedro_6": true,
    "frases_de_transferencia_2": true,
    "grafo_de_conceitos_coincide_com_as_proposicoes": true,
+   "grafo_ajuda_sem_inferencias_invalidas": true,
    "falha_de_rede_nao_muda_as_respostas": true,
    "excepcao_preservada_e_justificada": true,
    "situacoes_inventadas": true,
@@ -126,24 +127,24 @@
   }
  },
  "desempenho": {
-  "arranqueVazioMs": 152,
-  "scriptsKB": 941,
+  "arranqueVazioMs": 289,
+  "scriptsKB": 958,
   "respostaVazio": {
-   "medianaMs": 1.7,
-   "p95Ms": 18.5
+   "medianaMs": 2.6,
+   "p95Ms": 35.5
   },
-  "escrita500FactosMs": 153,
+  "escrita500FactosMs": 237,
   "resposta500Factos": {
-   "medianaMs": 2,
-   "p95Ms": 4.3
+   "medianaMs": 2.7,
+   "p95Ms": 5.1
   },
-  "inferencia500FactosMs": 0.4,
-  "memoriaWorkerMB": 8.5,
-  "arranque500FactosMs": 193,
+  "inferencia500FactosMs": 0.7,
+  "memoriaWorkerMB": 8.2,
+  "arranque500FactosMs": 382,
   "nosNoTeste": 2000,
   "resposta2000Nos": {
-   "medianaMs": 62.5,
-   "p95Ms": 116.7
+   "medianaMs": 75.2,
+   "p95Ms": 122.7
   }
  }
 }

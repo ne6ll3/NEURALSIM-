@@ -299,6 +299,11 @@ const CASOS = [
     const { texto } = await a.perguntar('/grafo:"Júpiter"'); if (!/HAS \(ter\) → lua \(quantos: 95; ensinado, p_/.test(texto)) mal.push(`"${texto}"`);
     return [mal.length === 0, mal.join('; ') || `sem órfãos em 9 passos; ${depois}`];
   })],
+  ['grafo_ajuda_sem_inferencias_invalidas', 'grafo', async () => {
+    const { avaliar } = require('./grafo'), dados = require('./dados/grafo.json'), todos = [...dados.desenvolvimento, ...dados.transferencia];
+    const [sem, com] = await Promise.all([avaliar(todos, false), avaliar(todos, true)]), mal = com.v.filter(r => !r.certa).map(r => `"${r.pergunta}" → "${r.texto}"`);
+    return [!mal.length && !com.resumo['inferências inválidas'] && com.certas > sem.certas, `só proposições ${sem.certas}/${sem.v.length}, com o grafo ${com.certas}/${com.v.length}, inferências inválidas ${com.resumo['inferências inválidas']}${mal.map(m => '; ' + m).join('')}`];
+  }],
   ['falha_de_rede_nao_muda_as_respostas', 'carga', async () => {
     // Uma falha passageira é repetida; uma falha que fica fecha a conversa, em vez de responder sem os factos
     const fs = require('fs'), alvo = 'aio-patch-propositions.js', bom = fs.readFileSync(require('path').join(__dirname, '..', 'Lab', alvo), 'utf8');

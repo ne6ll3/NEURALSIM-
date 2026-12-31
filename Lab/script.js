@@ -17,12 +17,12 @@ const MAX_ACTIV  = 150;
 
 // ── Worker bootstrap ──────────────────────────────────────────────────────────
 const LEXICO = ['lexico-pt-dados', 'lexico-pt-angola'];
-const PATCHES = ['lexico', 'numeros', 'estrutura', 'interprete', 'raciocinio', 'conceitos', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'tempo', 'explorar',
+const PATCHES = ['lexico', 'numeros', 'estrutura', 'interprete', 'raciocinio', 'conceitos', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'tempo', 'explorar', 'associar',
   'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => 'aio-patch-' + n);
 let modoSeguro = false, tentativas = 0;
 // Muda sempre que muda um ficheiro do agente. Sem isto, logo a seguir a uma actualização
 // o telemóvel pode juntar ficheiros novos com antigos que ainda tem guardados.
-const VERSAO = 'b070d34be5';
+const VERSAO = 'a3aad3a908';
 
 function initWorker() {
   try {

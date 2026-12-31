@@ -21,7 +21,7 @@ const Conceitos = (() => {
   // ── De que coisa se fala ──────────────────────────────────────────────────
   // "duas luas" → o nó é lua, e o 2 pertence à ligação; "sua lua" → lua
   function unidade(texto) {
-    const forma = String(texto).trim().replace(/^(?:[oa]s?|uma?|uns|umas|seus?|suas?) (?=\S)/i, ''), q = Numeros.quantidade(forma), c = q?.entidade ? null : Numeros.composta(forma);
+    const forma = String(texto).trim().replace(/^(?:(?:[oa]s?|uma?|uns|umas|seus?|suas?) )+(?=\S)/i, ''), q = Numeros.quantidade(forma), c = q?.entidade ? null : Numeros.composta(forma);
     if (c) return { id: chave(c.recipiente), forma: c.recipiente, quantos: c.vezes };
     if (q?.entidade && q.tipo === 'cardinal' && !MEDIDA.test(q.entidade)) return { id: chave(q.entidade), forma: q.entidade, quantos: q.valor };
     return { id: chave(forma), forma, quantos: null };
@@ -79,7 +79,23 @@ const Conceitos = (() => {
   const ver = n => n && { id: n.id, nome: nome(n), tipo: tipo(n), formas: [...n.formas.keys()], proposicoes: [...n.props] };
   const no = x => ver(_nos.get(unidade(x).id)) || null;
   const nosDe = id => (_daProp.get(id)?.nos || []).map(({ no, papel }) => ({ no, papel }));
-  const ligacoesDe = (x, todas) => { const k = unidade(x).id; return [..._ligacoes.values()].filter(l => (l.de === k || l.para === k) && (todas || valida(l))).map(l => ({ ...l, props: [...l.props] })); };
+  // As ligações de um nó, pelo seu identificador, sem percorrer o grafo todo
+  function vizinhas(k, todas) {
+    const v = new Set([...(_nos.get(k)?.props || [])].map(id => _ligacoes.get(_daProp.get(id).ligacao)).filter(Boolean));
+    return [...v].filter(l => todas || valida(l)).map(l => ({ ...l, props: [...l.props] }));
+  }
+  const ligacoesDe = (x, todas) => vizinhas(unidade(x).id, todas);
+  // "luz do sol" e "luz própria" para luz: os nós de que este faz parte
+  const compostosDe = k => k.includes(' ') ? [] : [..._nos.keys()].filter(id => id.includes(' ') && id.split(' ').includes(k));
+  // Os nós de que um texto fala, pela ordem em que aparecem: { id, forma }
+  function mencionados(texto) {
+    const ws = String(texto).trim().replace(/[?.!]+$/, '').split(/[\s,]+/), v = [];
+    for (let i = 0; i < ws.length;) {
+      let n = Math.min(4, ws.length - i); for (; n > 0; n--) { const f = ws.slice(i, i + n).join(' '), id = unidade(f).id; if (_nos.has(id) && !/^(?:[oa]s?|uma?)$/i.test(f)) { v.push({ id, forma: f }); break; } }
+      i += n || 1;
+    }
+    return v;
+  }
   // "luz do sol" → luz, sol: só as partes que também são nós. Calculado na altura, para nunca apontar para o que já saiu
   const partesDe = x => { const k = unidade(x).id; return k.includes(' ') ? [...new Set(k.split(' '))].filter(w => _nos.has(w)) : []; };
   const resumo = () => ({ nos: _nos.size, ligacoes: _ligacoes.size, proposicoes: _daProp.size, partilhados: [..._nos.values()].filter(n => n.props.size > 1).length });
@@ -124,5 +140,5 @@ const Conceitos = (() => {
   const _estatisticas = brain.getStats;
   brain.getStats = function() { const r = resumo(), a = _estatisticas.call(this); return { ...a, nodes: r.nos, synapses: r.ligacoes, antigos: { nodes: a.nodes, synapses: a.synapses } }; };
 
-  return { actualizar, retirar, no, nosDe, ligacoesDe, partesDe, valida, resumo, verificar, mostrar, unidade };
+  return { actualizar, retirar, no, nosDe, ligacoesDe, vizinhas, compostosDe, mencionados, partesDe, valida, resumo, verificar, mostrar, unidade };
 })();

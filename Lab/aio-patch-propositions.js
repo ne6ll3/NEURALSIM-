@@ -210,7 +210,7 @@ function classificarOperacao(texto) {
   if (t.startsWith('/')) return { operacao: 'comando', texto: t };
   // "Quem tem asas voa." é uma regra, e não uma pergunta
   if (!t.includes('?') && /^(quem|o que) /i.test(t) && Interprete.eRegra(t)) return { operacao: 'ensinar', texto: t };
-  if (t.includes('?') || PERGUNTA_INICIAL.test(t)) return { operacao: 'perguntar', texto: t };
+  if (t.includes('?') || PERGUNTA_INICIAL.test(t) || /^compara (?:[oa]s? )?\S+ (?:com|e) /i.test(t)) return { operacao: 'perguntar', texto: t };
   if (HIPOTESE.test(t)) return { operacao: 'supor', texto: t.replace(HIPOTESE, '$1').trim() };
   return { operacao: 'ensinar', texto: t };
 }
@@ -1589,6 +1589,7 @@ const PropResponseBuilder = (() => {
 
   // ── Perguntas que dependem do que foi dito antes ───────────────────────────
   let _anterior = null;                    // a última frase ou pergunta completa
+  let _feita = null;                       // a última pergunta, tal como foi feita
   const limpa = x => String(x || '').trim().replace(/[\s?.!]+$/, '');
   function expandir(entrada) {
     const t = limpa(entrada);
@@ -1596,21 +1597,23 @@ const PropResponseBuilder = (() => {
       return _anterior ? { texto: `Porque ${_anterior}?`, porque: true } : { sem: 'Diz-me a que se refere o "porquê": escreve a pergunta inteira.' };
     const m = t.match(/^(?:(?:e|mas) )?(.+?) também( não)?$/i) || t.match(/^e ((?:[oa]s? )?\S+)$/i);
     if (m && _anterior) {
-      const l = Interprete.ler(_anterior), n = l.afirmacoes.length === 1 && Interprete.ler(`${m[1]} também${m[2] || ''}`, { ultima: l.ultima });
+      // "E o leão?" repete a pergunta feita, e não a resposta ("o tigre não tem juba")
+      const feita = _feita && Interprete.ler(_feita), l = feita?.afirmacoes.length === 1 ? feita : Interprete.ler(_anterior), n = l.afirmacoes.length === 1 && Interprete.ler(`${m[1]} também${m[2] || ''}`, { ultima: l.ultima });
       if (n && n.afirmacoes.length === 1) return { texto: Interprete.descrever(n.afirmacoes) + '?' };
     }
     return { texto: entrada };
   }
-  function lembrar(texto) { const t = limpa(texto).replace(/^(porque|por que|como sabes que)( é que)? /i, '').replace(/^(e|mas|logo|então|portanto) /i, ''); if (t) _anterior = t.replace(/^(O|A|Os|As|Um|Uma|Todos|Todas|Todo|Toda) /, x => x.toLowerCase()); }
+  function lembrar(texto) { _feita = null; if (typeof Associar !== 'undefined') Associar.focar(texto); const t = limpa(texto).replace(/^(porque|por que|como sabes que)( é que)? /i, '').replace(/^(e|mas|logo|então|portanto) /i, ''); if (t) _anterior = t.replace(/^(O|A|Os|As|Um|Uma|Todos|Todas|Todo|Toda) /, x => x.toLowerCase()); }
 
   // O que um facto diz, no singular, sem o sujeito: "tem ruas"
   const ditoDe = p => { const v = p.superficie, um = p.predicate && Lexico.conjugar(p.predicate, 'p', '3s'), plural = !v || /s$/.test(v.s.split(' ').at(0)) || /m$/.test(v.v);
     return [v?.neg || (p.polarity === -1 ? 'não' : ''), (plural && !p.tempo && um) || v?.v || p.relationLabel, (plural && um && /^(ser|estar|ficar)$/.test(p.predicate) ? (v?.o || p.object || '').split(' ').map(PropositionStore.chave).join(' ') : v?.o) || p.object, ...(p.complementos || [])].filter(Boolean).join(' '); };
   function emComum(pergunta, lang) {
     const t = limpa(pergunta), nome = '((?:[oa]s? )?[^,]+?)';
-    const m = t.match(new RegExp(`rela[çc](?:ão|ões) (?:que )?(?:há |existe |existem )?entre ${nome} e ${nome}$`, 'i')) || t.match(new RegExp(`em comum (?:entre )?${nome} e ${nome}$`, 'i')) || t.match(new RegExp(`^(?:o )?que (?:é que )?(?:relaciona|liga|une|associa) ${nome} (?:e|com|a) ${nome}$`, 'i')) || t.match(new RegExp(`rela[çc](?:ão|ões) (?:de |da |do )${nome} com ${nome}$`, 'i')) || t.match(new RegExp(`^(?:o )?que (?:é que )?(?:têm |tem )?${nome} e ${nome} (?:têm|tem) em comum$`, 'i'));
+    const m = t.match(new RegExp(`(?:rela[çc]|liga[çc])(?:ão|ões) (?:que )?(?:há |existe |existem )?entre ${nome} e ${nome}$`, 'i')) || t.match(new RegExp(`em comum (?:entre )?${nome} e ${nome}$`, 'i')) || t.match(new RegExp(`^(?:o )?que (?:é que )?(?:relaciona|liga|une|associa) ${nome} (?:e|com|a) ${nome}$`, 'i')) || t.match(new RegExp(`rela[çc](?:ão|ões) (?:de |da |do )${nome} com ${nome}$`, 'i')) || t.match(new RegExp(`^(?:o )?que (?:é que )?(?:têm |tem )?${nome} e ${nome} (?:têm|tem) em comum$`, 'i'));
     if (!m) return null;
     const [a, b] = [m[1], m[2]], so = x => x.toLowerCase().replace(/^(o|a|os|as) /, ''), r = PropositionStore.comum(so(a), so(b));
+    const g = typeof Associar !== 'undefined' && Associar.entre(a, b, /em comum/i.test(t), r); if (g) return { confidence: 0.5, source: 'inferred', relation: null, ...g };
     if (!r.iguais.length && !r.directas.length) return desconhecido(`Não sei. O que me ensinaste não mostra nada em comum entre ${a} e ${b}.`);
     const text = [r.directas.length ? dizerFrases(r.directas, lang) : '', r.iguais.length ? `O que sei que vale para ${a} e para ${b}: ${[...new Set(r.iguais.map(ditoDe))].join('; ')}.` : ''].filter(Boolean).join(' ');
     return { text, props: [...r.directas, ...r.iguais].slice(0, 6), confidence: 0.5, source: 'inferred', relation: null };
@@ -1630,12 +1633,13 @@ const PropResponseBuilder = (() => {
   }
 
   function perguntado(entrada, lang) {
+    if (typeof Associar !== 'undefined') entrada = Associar.completar(entrada);
     const x = expandir(entrada);
     if (x.sem) return desconhecido(x.sem);
-    const comum = emComum(x.texto, lang); if (comum) return comum;
-    const extra = (typeof Quantidades !== 'undefined' && Quantidades.responder(x.texto)) || (typeof Tempo !== 'undefined' && Tempo.responder(x.texto)) || (typeof Explorar !== 'undefined' && Explorar.responder(x.texto));
+    const comum = emComum(x.texto, lang); if (comum) { lembrar(x.texto); return comum; }
+    const extra = (typeof Quantidades !== 'undefined' && Quantidades.responder(x.texto)) || (typeof Tempo !== 'undefined' && Tempo.responder(x.texto)) || (typeof Associar !== 'undefined' && Associar.responder(x.texto)) || (typeof Explorar !== 'undefined' && Explorar.responder(x.texto));
     if (extra) { lembrar(x.texto); return extra.isUnknown ? desconhecido(extra.text, extra.props) : { relation: null, confidence: 0.5, source: 'inferred', ...extra }; }
-    if (!x.porque) lembrar(x.texto);
+    if (!x.porque) { lembrar(x.texto); _feita = limpa(x.texto).replace(/^(?:e|mas|então) /i, ''); }
     else { const k = PropositionStore.getActiveConflict(limpa(x.texto).toLowerCase().split(/\s+/)); if (k) return responderConflito(k, lang); }
     _dito = null;
     const certeza = necessario(x.texto, lang); if (certeza) return certeza;
@@ -1646,7 +1650,7 @@ const PropResponseBuilder = (() => {
       const outra = oQueAcontece(x.texto) || formas.filter(([, o]) => o && !o.isUnknown).map(([t, o]) => { if (!x.porque) lembrar(t); return o; }).at(-1);
       if (outra) r = outra;
     }
-    if (_dito && !x.porque) lembrar(_dito);
+    if (_dito && !x.porque) { const f = _feita; lembrar(_dito); _feita = f; }
     if (x.porque && !r) r = desconhecido('Não sei dizer a razão disso.');
     if (r?.isUnknown) for (const w of Interprete.estranhas(x.texto)) {
       const p = PropositionStore.parecida(w);

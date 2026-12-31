@@ -18,7 +18,7 @@
 ["Logo Marte deveria ser um planeta?", ["^Sim"]],
 ["Marte é um planete?", ["Querias dizer \"planeta\""]],
 ["Um planeta possui atmosfera.", []],
-["Marte possui atmosfera?", ["^Sim", "todo corpo celeste que"]],
+["Marte possui atmosfera?", ["^Em princípio, sim", "todo corpo celeste que"]],
 ["Um Planeta possui uma ou mais luas", ["^Um Planeta possui uma ou mais luas"]],
 ["Mas também pode conter uma lua", ["^Um Planeta pode conter uma lua"]],
 ["A Terra é um planeta?", ["^Sim"]],

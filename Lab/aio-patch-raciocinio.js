@@ -19,7 +19,8 @@ const CATALOGO = {
   universal:    { nome: 'regra universal', forca: 1 },
   // Todo o B que tem X é Y, A é B e tem X → A é Y. Todas as condições têm de estar provadas.
   condicional:  { nome: 'regra com condições', forca: 1 },
-  // B tem X, A é B → A tem X, salvo se houver uma excepção mais específica
+  // B tem X, A é B → em princípio, A tem X, salvo se houver uma excepção mais específica.
+  // Força abaixo de 1: a resposta leva sempre reserva, e o que se conclui a partir dela também
   heranca:      { nome: 'herança', forca: 0.8, excepcoes: true },
   // A r B, B r C → A r C
   transitiva:   { nome: 'relação transitiva', forca: 0.8, excepcoes: true },
@@ -39,16 +40,19 @@ const CATALOGO = {
   disjuncao:    { nome: 'classes incompatíveis', forca: 1 },
 };
 
-// O que cada relação permite. Uma relação que não está aqui (gostar, comer,
+// O que cada relação permite, e o que não permite. "transitiva" conclui; "encadeia" só mostra a
+// cadeia (A causa B, B causa C) e nunca conclui que A causa C: falta saber se um chega para o outro.
+// Uma relação que não está aqui (gostar, comer,
 // poder voar...) só passa de uma classe para os seus membros com "todos".
 const PROPRIEDADES = {
   IS:       { herda: true, generaliza: false },
   HAS:      { herda: true, generaliza: true },
   CONTAINS: { herda: true, generaliza: true, transitiva: true },
-  REQUIRES: { herda: true, transitiva: true },
+  REQUIRES: { herda: true, encadeia: true },
   PART_OF:  { transitiva: true },
-  CAUSES:   { transitiva: true, generaliza: true },
-  ENABLES:  { transitiva: true },
+  CAUSES:   { encadeia: true, generaliza: true },
+  ENABLES:  { encadeia: true },
+  'depender de': { encadeia: true },
   OPPOSES:  { simetrica: true },
   SIMILAR:  { simetrica: true }, 'parecer (passiva) com': { simetrica: true }, // "é parecido com"
   PREVENTS: {},                       // quem impede quem impede não impede
@@ -136,15 +140,15 @@ const Raciocinio = (() => {
       if (emCurso.has(k)) return { ok: false, falta: null };
       emCurso.add(k);
       try {
-        const classe = R.subject === 'tudo' ? null : chave(R.genero || R.subject), premissas = [], falta = [];
-        if (classe) { const no = acima(s).get(classe); if (no) premissas.push(...no.via); else falta.push({ classe: R.genero || R.subject }); }
+        const classe = R.subject === 'tudo' ? null : chave(R.genero || R.subject), premissas = [], falta = []; let forca = 1;
+        if (classe) { const no = acima(s).get(classe); if (no) { premissas.push(...no.via); forca = no.forca ?? 1; } else falta.push({ classe: R.genero || R.subject }); }
         for (const x of R.condicoes) {
           const r = decidir(derivar({ ...x, s, o: x.object ? chave(x.object) : null, rel: fam(x.relation) }));
-          if (r.veredicto === x.polarity) premissas.push(...r.premissas);
+          if (r.veredicto === x.polarity) { premissas.push(...r.premissas); if (r.excepcoes) forca = Math.min(forca, CATALOGO.heranca.forca); }
           else if (r.veredicto) return { ok: false, falta: null, falha: x, premissas: [...new Set([...premissas, ...r.premissas])], provas: r.premissas };   // sabe-se que não se verifica
           else falta.push(x);
         }
-        return { ok: !falta.length, falta, premissas: [...new Set(premissas)] };
+        return { ok: !falta.length, falta, forca, premissas: [...new Set(premissas)] };
       } finally { emCurso.delete(k); }
     }
 
@@ -165,9 +169,10 @@ const Raciocinio = (() => {
       if (_sobe.has(s)) return _sobe.get(s);
       const nos = new Map([[s, { via: [], degraus: 0 }]]), fila = [s];
       _sobe.set(s, nos);
-      const visitar = (k, via, degraus) => { if (!nos.has(k) && nos.size < MAX_NOS) { nos.set(k, { via, degraus }); fila.push(k); } };
+      let forca = 1;                       // uma classe a que só se chega em princípio não dá conclusões certas
+      const visitar = (k, via, degraus) => { if (!nos.has(k) && nos.size < MAX_NOS) { nos.set(k, { via, degraus, forca }); fila.push(k); } };
       while (fila.length) {
-        const n = fila.shift(), { via, degraus } = nos.get(n);
+        const n = fila.shift(), { via, degraus } = nos.get(n); forca = nos.get(n).forca ?? 1;
         const m = n.match(POSSESSIVO); if (m) visitar(m[2], via, degraus + 1);
         const w = n.split(' '); // "gato preto" é um gato; "gato falso" não
         if (w.length > 1 && !m && Lexico.analisar(w[0])?.nome && w.slice(1).every(x => soAdjectivo(x) && !NAO_SUBSECTIVOS.has(x))) visitar(w[0], via, degraus + 1);
@@ -189,7 +194,7 @@ const Raciocinio = (() => {
           const o = R.object && chave(R.object);
           if (R.polarity !== 1 || nos.has(o) || !(['classe', 'ambiguo'].includes(tipoDe(R, chave)) || usadaComoClasse(R, tipoDe(R, chave), o)) || porSujeito(s).some(p => p.polarity === -1 && fam(p.relation) === 'IS' && p.object && chave(p.object) === o)) continue;
           const r = satisfaz(s, R);
-          if (r.ok) visitar(o, [...r.premissas, R], 1);
+          forca = r.forca; if (r.ok) visitar(o, [...r.premissas, R], 1);
         }
       }
       return nos;
@@ -233,7 +238,10 @@ const Raciocinio = (() => {
 
     // Um facto geral com uma circunstância ("congelam com temperatura negativa") também serve
     // para a pergunta sem ela, desde que afirme; a circunstância aparece na resposta.
-    const naGeneralidade = (p, c) => !p.qualifier && !p.parcial && !p.tempo && !c.tempo && !p.condicoes && (condicoes(p) === condicoes(c) || (!condicoes(c) && p.polarity === 1));
+    const HABITUAL = /^(geralmente|normalmente|habitualmente|frequentemente)$/;
+    const naGeneralidade = (p, c) => !p.qualifier && (!p.parcial || (HABITUAL.test(p.quantificador || '') && p.polarity === 1)) && !p.tempo && !c.tempo && !p.condicoes && (condicoes(p) === condicoes(c) || (!condicoes(c) && p.polarity === 1));
+    // A circunstância inteira, esteja ela no complemento ou no contexto: "com água"
+    const emQue = p => [condicoes(p), p.preposicao && p.object ? p.preposicao + ' ' + chave(p.object) : ''].join(' ').trim();
     const LIGA = set('com por pelo pela pelos pelas de o a os as em no na devido graças à ao quando há');
     const agente = x => condicoes(x).split(' ').filter(w => w && !LIGA.has(w)).join(' ');
     const mesmoAgente = (x, s) => agente(x) === chave(s).split(' ').sort().join(' ');
@@ -298,7 +306,7 @@ const Raciocinio = (() => {
     // Tudo o que se pode derivar sobre a afirmação, a favor e contra
     function derivar(c) {
       const v = [], gerais = [], nos = acima(c.s), props = regraDe(c.rel, c.preposicao);
-      const juntar = (polaridade, no, premissas, regra, forca) => v.push({ polaridade, no, premissas: [...new Set(premissas)], regra, forca: forca || CATALOGO[regra].forca });
+      const juntar = (polaridade, no, premissas, regra, forca) => v.push({ polaridade, no, premissas: [...new Set(premissas)], regra, forca: Math.min(forca || CATALOGO[regra].forca, nos.get(no)?.forca ?? 1) });
       const situado = !!condicoes(c) || !!c.tempo;
       for (const [n, { via, degraus }] of nos) for (const p of porSujeito(n)) {
         if (!mesmaRelacao(p, c)) continue;
@@ -329,7 +337,7 @@ const Raciocinio = (() => {
         if (!situado && (props.generaliza || existe(p, c)) && p.object && c.o && geral(p) && !quantoDe(p) && !quantoDe(c) && (degraus === 0 || props.herda || universal(p))) {
           const [baixo, alto] = p.polarity === 1 ? [chave(p.object), c.o] : [c.o, chave(p.object)];
           const x = acima(baixo).get(alto);
-          if (x?.via.length) juntar(p.polarity, n, [...via, p, ...x.via], 'generalizar', degraus ? CATALOGO.heranca.forca : 1);
+          if (x?.via.length) juntar(p.polarity, n, [...via, p, ...x.via], 'generalizar', Math.min(x.forca ?? 1, degraus && !universal(p) ? CATALOGO.heranca.forca : 1));
         }
       }
       porAccao(c, nos, v, gerais, juntar);
@@ -337,9 +345,16 @@ const Raciocinio = (() => {
       if (!situado) for (const R of regras) {
         if (!mesmaRelacao(R, c) || !mesmoObjecto(R, c)) continue;
         const r = satisfaz(c.s, R);
-        if (r.ok) juntar(R.polarity, R.subject === 'tudo' ? 'tudo' : chave(R.subject), [...r.premissas, R], 'condicional');
+        if (r.ok) juntar(R.polarity, R.subject === 'tudo' ? 'tudo' : chave(R.subject), [...r.premissas, R], 'condicional', r.forca);
         else if (r.falha) porSaber.push({ regra: R, falta: [], falha: r.falha, premissas: r.premissas });
         else if (r.falta && r.premissas.length) porSaber.push({ regra: R, falta: r.falta, premissas: r.premissas });
+      }
+      // "Os líquidos congelam a zero graus", mas "o álcool não congela a zero graus": a regra não vale para o álcool
+      for (const g of gerais) if (!g.definicao) {
+        const R = g.premissas.find(p => (contexto(p) || p.complementos?.length || p.preposicao) && p.polarity === g.polaridade && mesmaRelacao({ ...p, preposicao: c.preposicao }, c));
+        const q = R && [...nos].filter(([k]) => k !== g.no && !acima(g.no).has(k)).flatMap(([k]) => porSujeito(k)).find(q => q.polarity === -g.polaridade && !q.parcial && !q.tempo && q.predicate === R.predicate && (contexto(q) || q.complementos?.length || q.preposicao) &&
+          ((emQue(q) && emQue(q) === emQue(R)) || (typeof Quantidades !== 'undefined' && Quantidades.excepciona(R, q))));
+        if (q) g.excepto = q;
       }
       if (situado || !c.o) return { v, gerais, nos, porSaber };
 
@@ -392,7 +407,7 @@ const Raciocinio = (() => {
 
     const confianca = d => +d.premissas.reduce((t, p) => t * p.confidence, d.forca).toFixed(3);
     const NADA = { veredicto: 0, premissas: [], regras: [] };
-    const resultado = d => ({ veredicto: d.polaridade, directo: !!d.directo, premissas: d.premissas, regras: d.directo ? [] : [d.regra], confianca: confianca(d), excepcoes: !d.directo && d.forca < 1 });
+    const resultado = d => ({ veredicto: d.polaridade, directo: !!d.directo, premissas: d.premissas, regras: d.directo ? [] : [d.regra], confianca: confianca(d), excepcoes: !d.directo && d.forca < 1, no: d.no, noO: d.noO });
 
     // afirmacao: { subject, predicate, object, relation: { code }, preposicao, tempo, complementos, context, quantificador }
     // O veredicto é sobre a forma afirmativa; quem pergunta trata da negação.
@@ -401,8 +416,30 @@ const Raciocinio = (() => {
       if (c.quantificador && !/^(nenhum|todos|alguns|nem todos)$/.test(c.quantificador)) return NADA;
       if (c.quantificador) return provarQuantidade(c);
       const d = rebaixar(derivar(c)), r = possivel(c, decidir(d, c.razao));
-      if (r.veredicto || r.conflito || r.geral || !d.porSaber?.length) return r;
+      if (r.veredicto || r.conflito || r.geral) return r;
+      if (!d.porSaber?.length) { const x = cadeia(c); return x ? { ...r, cadeia: x } : r; }
       return { ...r, porSaber: d.porSaber.sort((a, b) => !!a.falha - !!b.falha || a.falta.length - b.falta.length)[0] };
+    }
+
+    // A causa B e B causa C: mostra-se a cadeia a quem pergunta, mas não se conclui nada dela.
+    // Todos os elos menos o último têm de ser causas; o último é o que se perguntou.
+    const semModal = p => ({ ...p, rel: fam(p.relation || p.rel), predicate: String(p.predicate || '').replace(/^poder /, '') });
+    const causa = p => fam(p.relation) === 'CAUSES' || /^poder (causar|provocar|gerar|originar|produzir|criar)$/.test(p.predicate || '');
+    function cadeia(c) {
+      if (!c.o || condicoes(c) || c.tempo || c.negada) return null;
+      const q = semModal(c), propria = !!regraDe(c.rel, c.preposicao).encadeia, visto = new Set([c.s]), fila = [[c.s, []]];
+      const ultimo = p => { const x = semModal(p); return (x.predicate === q.predicate || (causa(p) && (c.rel === 'CAUSES' || causa(c)))) && (p.preposicao || null) === (c.preposicao || null) && mesmoObjecto(p, c); };
+      while (fila.length && visto.size < MAX_NOS) {
+        const [n, via] = fila.shift();
+        for (const p of porSujeito(n)) {
+          if (p.polarity !== 1 || !p.object || p.parcial || p.tempo) continue;
+          if (via.length && ultimo(p)) return [...via, p];
+          const k = chave(p.object);
+          if (visto.has(k) || !(causa(p) || (propria && fam(p.relation) === c.rel && (p.preposicao || null) === (c.preposicao || null)))) continue;
+          visto.add(k); fila.push([k, [...via, p]]);
+        }
+      }
+      return null;
     }
 
     // "Pode congelar?": se congela, pode. Não congelar não prova que não possa.
@@ -411,7 +448,7 @@ const Raciocinio = (() => {
       if (!r.veredicto && !r.conflito && !r.geral && c.o && /^(com|por)$/.test(c.preposicao || '') && incoativo(c.predicate)) return decidir(derivar({ ...c, s: c.o, o: c.s, subject: c.object, object: c.subject, preposicao: null }));
       const V = /^poder (.+)$/.exec(c.predicate || '')?.[1];
       if (!V || r.veredicto || r.conflito) return r;
-      const x = decidir(derivar({ ...c, predicate: V, rel: V }));
+      const x = decidir(derivar({ ...c, predicate: V, rel: { ser: 'IS', ter: 'HAS' }[V] || V }));
       if (x.veredicto === 1) return { ...x, directo: false, regras: [...new Set([...x.regras, 'possibilidade'])] };
       return x.geral && (!r.geral || (x.geral.no !== r.geral.no && acima(x.geral.no).has(r.geral.no))) ? x : r;
     }
@@ -524,5 +561,5 @@ const Raciocinio = (() => {
     return { contraExemplos, verificar, provar, herdados, regraContrariada, acima, membros, agentes };
   }
 
-  return { criar, compor, comparacao, tipoDe, quantoDe, incoativo };
+  return { criar, compor, comparacao, tipoDe, quantoDe, incoativo, sempre: universal };
 })();

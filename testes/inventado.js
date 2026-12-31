@@ -32,11 +32,14 @@ function criarMundo(semente) {
   return { r, classes, partes, accoes, pai, tem, faz, regras, gerais, olhos, longa };
 }
 const linhagem = (m, c) => { const v = []; for (; c; c = m.pai[c]) v.push(c); return v; };
-const esperadoTem = (m, c, p) => { for (const x of linhagem(m, c)) if (m.tem[p][x]) return m.tem[p][x] === 1 ? 'sim' : 'nao'; return 'naosei'; };
+// "O Y tem P" é dito em geral: do próprio é certo, dos membros de Y só "em princípio"
+const esperadoTem = (m, c, p) => { for (const x of linhagem(m, c)) if (m.tem[p][x]) return (x === c ? '' : 'talvez') + (m.tem[p][x] === 1 ? 'sim' : 'nao'); return 'naosei'; };
 const esperadoE = (m, c, d) => linhagem(m, c).includes(d) ? 'sim' : 'naosei';
-const cumpre = (m, c, R) => linhagem(m, c).includes(R.C) && esperadoTem(m, c, R.p) === 'sim' && esperadoTem(m, c, R.q) === 'nao';
+const cumpre = (m, c, R) => linhagem(m, c).includes(R.C) && /sim$/.test(esperadoTem(m, c, R.p)) && /nao$/.test(esperadoTem(m, c, R.q));
+// Uma regra certa aplicada a uma condição só provável dá uma conclusão só provável
+const certa = (m, c, R) => m.tem[R.p][c] === 1 && m.tem[R.q][c] === -1;
 // Se só uma classe acima cumpre a regra, tanto "sim" como "não sei" se defendem; "não" nunca
-const esperadoRegra = (m, c, R) => cumpre(m, c, R) ? 'sim' : linhagem(m, c).some(x => cumpre(m, x, R)) ? 'naonao' : 'naosei';
+const esperadoRegra = (m, c, R, herdado = false) => cumpre(m, c, R) ? (certa(m, c, R) && !herdado ? 'sim' : 'talvezsim') : linhagem(m, c).some(x => cumpre(m, x, R)) ? 'naonao' : 'naosei';
 function esperadoFaz(m, c, a) {
   const l = linhagem(m, c), { regra, fora } = m.faz[a];
   if (c === fora) return 'nao';                                  // dito do próprio
@@ -74,14 +77,14 @@ async function correrMundo(semente) {
     for (const c of m.classes) {
       for (const p of m.partes) qs.push([`O ${c} tem ${p}?`, esperadoTem(m, c, p)]);
       for (const d of m.classes) if (d !== c) qs.push([`O ${c} é um ${d}?`, esperadoE(m, c, d)]);
-      for (const R of m.regras) qs.push([`O ${c} é um ${R.Z}?`, esperadoRegra(m, c, R)], [`O ${c} tem ${R.W}?`, esperadoRegra(m, c, R)]);
+      for (const R of m.regras) qs.push([`O ${c} é um ${R.Z}?`, esperadoRegra(m, c, R)], [`O ${c} tem ${R.W}?`, esperadoRegra(m, c, R, true)]);
       const g = esperadoGeral(m, c, 'congelar'), outro = m.classes[(m.classes.indexOf(c) + 1) % 6], n = m.olhos[c];
       qs.push([`O ${c} mergulha?`, esperadoGeral(m, c, 'mergulhar')], [`O ${c} congela?`, g], [`O frio congela o ${c}?`, g]);
       qs.push([`O ${c} tem ${n} olhos?`, 'sim'], [`O ${c} tem ${extenso(n + 1)} olhos?`, 'nao'], [`O ${c} tem mais olhos do que o ${outro}?`, n > m.olhos[outro] ? 'sim' : 'nao'], [`O ${c} tem menos de ${extenso(n + 7)} olhos?`, 'sim']);
       for (const x of m.accoes) qs.push([`O ${c} ${V[x]}?`, esperadoFaz(m, c, x)]);
     }
     for (const [q, e] of qs) {
-      const { texto } = await a.perguntar(q), v = veredicto(texto), certo = e === 'naonao' ? v === 'sim' || v === 'naosei' : v === e;
+      const { texto } = await a.perguntar(q), v = veredicto(texto), certo = e === 'naonao' ? /sim$/.test(v) || v === 'naosei' : v === e;
       linhas.push({ semente, fase, q, e, texto, certo, falsa: !certo && /sim$|nao$/.test(v) });
     }
   };

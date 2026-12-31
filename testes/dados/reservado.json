@@ -428,7 +428,7 @@
       "id": "i04",
       "categoria": "inferência",
       "pergunta": "A seca causa migração?",
-      "esperado": "sim",
+      "esperado": "naosei",
       "termos": [
        "seca",
        "migração"

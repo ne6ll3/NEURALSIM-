@@ -124,6 +124,14 @@ const Numeros = (() => {
     return { valor: /^um/.test(m[1]) ? 1 : +m[1], tipo: m[2] === '%' ? 'percentagem' : m[2] ? 'ordinal' : 'cardinal', entidade: m[3] || null };
   }
 
+  // "duas caixas de seis ovos" → 2 × 6 = 12 ovos. Com "com" só se for dito "cada": sem isso pode ser o total. Idades e temperaturas não se multiplicam.
+  function composta(texto) {
+    const t = canonico(texto), cada = / cada(?: uma?)?$/.test(t), m = t.replace(/ cada(?: uma?)?$/, '').match(/^(uma?|\d+(?:\.\d+)?) ([\p{L}-]+) (de|com) (\d+(?:\.\d+)?)(?: ([\p{L}-]+))?$/u);
+    if (!m || (m[3] === 'com' && !cada) || /^(anos?|graus?|idade)$/.test(m[5] || '') || reconhecer(m[2]) || reconhecer(m[5])) return null;
+    const a = /^um/.test(m[1]) ? 1 : +m[1], b = +m[4];
+    return { valor: +(a * b).toFixed(6), entidade: m[5] || null, vezes: a, cada: b, recipiente: m[2], conta: `${a} × ${b}` };
+  }
+
   // ── 5. Intervalos ─────────────────────────────────────────────────────────
   // "abaixo de zero graus" → { max: 0, incMax: false }; "0 ºC ou menos" → { max: 0, incMax: true };
   // "entre 5 e 10 graus" → os dois; "a zero graus" → { ponto: true }; "temperatura negativa" → abaixo de 0
@@ -146,5 +154,5 @@ const Numeros = (() => {
   const dentro = (a, b) => (a.min > b.min || (a.min === b.min && (b.incMin || !a.incMin))) && (a.max < b.max || (a.max === b.max && (b.incMax || !a.incMax)));
   const separados = (a, b) => a.max < b.min || b.max < a.min || (a.max === b.min && !(a.incMax && b.incMin)) || (b.max === a.min && !(b.incMax && a.incMin));
 
-  return { reconhecer, analisar, canonico, quantidade, intervalo, dentro, separados };
+  return { reconhecer, analisar, canonico, quantidade, composta, intervalo, dentro, separados };
 })();

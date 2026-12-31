@@ -13,5 +13,5 @@ const LEXICO_ANGOLA = {
     cazenga talatona kilamba belas icolo catete maianga ingombota rangel sambizanga kwanza cuanza kunene cubal catumbela
     kimbundu quimbundo umbundu kikongo quicongo tchokwe cokwe nganguela ngangela njinga nzinga ngola kalandula calandula
     áfrica portugal brasil moçambique maputo lisboa porto namíbia congo zâmbia nilo`,
-  verbo: `zungar bazar kuiar cuiar bumbar cacimbar mujimbar`,
+  verbo: `zungar bazar kuiar cuiar bumbar cacimbar mujimbar rotacionar`,
 };

@@ -26,6 +26,7 @@ const Interprete = (() => {
   const TERCEIRA = set('ele ela eles elas');
   const CLITICOS = set('se me te nos vos lhe lhes');
   const NEUTROS = set('também já ainda muito bem realmente mesmo');
+  const ORDEM = set('antes depois');
   const TEMPORAIS = set('hoje ontem amanhã agora antigamente actualmente atualmente');
   // Restringem a afirmação: deixa de ser uma regra geral
   const PARCIAIS = set('só apenas somente quase raramente geralmente normalmente frequentemente habitualmente ocasionalmente pouco talvez');
@@ -47,7 +48,7 @@ const Interprete = (() => {
 
   function palavras(entrada) {
     const v = [];
-    for (const [raw] of String(entrada).replace(/(\d) ?[°º] ?[cC](?![\p{L}])/gu, '$1 ºC').replace(/(?<=\s|^)[-−–](?=\d)/g, 'menos ').matchAll(/\d+(?:[.,]\d+)*(?:%|º|ª)?|[\p{L}\d]+(?:[-'’][\p{L}\d]+)*|[.,;:!?()]/gu)) {
+    for (const [raw] of String(entrada).replace(/(\d) ?[°º] ?[cC](?![\p{L}])/gu, '$1 ºC').replace(/(?<=\s|^)[-−–](?=\d)/g, 'menos ').matchAll(/\d{1,2}(?:h(?:\d\d)?|:\d\d)(?![\p{L}\d])|\d+(?:[.,]\d+)*(?:%|º|ª)?|[\p{L}\d]+(?:[-'’][\p{L}\d]+)*|[.,;:!?()]/gu)) {
       const f = raw.toLowerCase(), c = Object.hasOwn(CONTRACOES, f) ? CONTRACOES[f] : null;
       const clitico = f.match(/^(.{2,})-(se|me|te|nos|vos|lhe|lhes|o|a|os|as|lo|la|los|las|no|na)$/);
       if (c) v.push({ f: c[0], raw: c[0], junto: raw }, { f: c[1], raw: c[1], segundo: true });
@@ -64,6 +65,12 @@ const Interprete = (() => {
         if (f) v.splice(i, k - i + 1, { f, raw: f }, ...v.slice(ini, k));
         break;
       }
+    }
+    // "Sempre que chove" e "ao sair" abrem uma circunstância, como "quando"
+    for (let i = 0; i + 1 < v.length; i++) {
+      const a = `${v[i].f} ${v[i + 1].f}`, abre = /^(sempre|assim|logo) que$/.test(a) ? 2 : a === 'cada vez' && v[i + 2]?.f === 'que' ? 3 : 0;
+      if (abre) v.splice(i, abre, { f: 'quando', raw: v.slice(i, i + abre).map(t => t.raw).join(' ') });
+      else if (v[i].junto && v[i].f === 'a' && v[i + 1].f === 'o' && (i === 0 || v[i - 1].f === ',') && formasVerbais(v[i + 2]?.f || '').some(x => x.tempo === 'n') && !Lexico.analisar(v[i + 2].f)?.nome) v.splice(i, 2, { f: 'quando', raw: v[i].junto });
     }
     // Um número por extenso é uma só palavra para o intérprete, com o valor dado pelo módulo dos números
     const fs = v.map(t => t.f);
@@ -118,7 +125,7 @@ const Interprete = (() => {
     return v;
   }
   const finito = v => v.pessoa !== '' && v.tempo !== 'n';
-  const desconhecida = t => ![FECHADAS, TEMPORAIS, NEUTROS, PARCIAIS].some(c => c.has(t.f)) && !/^\d/.test(t.f) && !/^ºc$/.test(t.f) && !/^[.,;:!?()]$/.test(t.f) && !Lexico.analisar(t.f) && formasVerbais(t.f).length === 0;
+  const desconhecida = t => ![FECHADAS, TEMPORAIS, NEUTROS, PARCIAIS, ORDEM].some(c => c.has(t.f)) && !/^\d/.test(t.f) && !/^ºc$/.test(t.f) && !/^[.,;:!?()]$/.test(t.f) && !Lexico.analisar(t.f) && formasVerbais(t.f).length === 0;
 
   // ── Sintagma nominal: ts inteiro tem de ser um só nome com os seus complementos
   function nominal(ts) {
@@ -376,6 +383,7 @@ const Interprete = (() => {
           const l = lista(suj); if (!l) continue;
           const s = l.partes.length === 1 ? nominal(suj) : { plural: true };
           const p = s.pronome ? PRONOMES[s.pronome] : s.plural ? '3p' : '3s';
+          if (ts[i].f === 'para' && p === '3p') continue;      // "os rios importantes para a vida": é a preposição
           if (!pessoa(p)) { if (!pessoa('3s') && !pessoa('3p')) continue; if (s.pronome) continue; if (s.det || l.partes.length > 1) nota += 1; }
           tentar(suj, resto);
         } else if (g.lema === 'haver' || (g.lema === 'existir' && resto.length)) {
@@ -592,11 +600,13 @@ const Interprete = (() => {
   }
 
   function ler(entrada, discurso = []) {
+    entrada = Estrutura.canonico(entrada);
     const outra = comoDefinicao(entrada);
     if (outra) {
       const l = ler(outra.texto, discurso);
       if (l.afirmacoes.length) { l.definicoes.forEach(d => { d.frase = outra.texto; d.soNecessaria = !!outra.soNecessaria; }); return l; }
     }
+    const duvida = Estrutura.ambigua(entrada); if (duvida) return { afirmacoes: [], leituras: null, desconhecidas: [], motivo: duvida, verbo: true, definicoes: [] };
     const ts = palavras(entrada).filter(t => !/^[()]$/.test(t.f));
     const frases = [[]];
     for (const t of ts) if (/^[.;:!?]$/.test(t.f)) frases.push([]); else frases.at(-1).push(t);
@@ -636,6 +646,8 @@ const Interprete = (() => {
             else return { ...saida, afirmacoes: [], motivo: 'ambígua', leituras: c.map(r => [{ ...a, [papel]: r }]), descricoes: c.map(r => descrever([{ ...a, [papel]: r }])) };
           }
           if (/^(l?[oa]s?|n[oa])$/.test(opcoes[0].clitico || '')) return { ...saida, afirmacoes: [], motivo: `Não sei a que se refere "-${opcoes[0].clitico}". Escreve o nome em vez do pronome` };
+          // "Durante as dezoito, horas é...": o número ficou de um lado e as horas do outro
+          if (a.sujeito?.texto === 'horas' && a.contexto) return { ...saida, afirmacoes: [], motivo: 'Não percebi a que horas te referes. Escreve, por exemplo, "A noite começa às dezoito horas"' };
           if (a.omitido) return { ...saida, afirmacoes: [], motivo: `Falta dizer quem ou o quê. Li "${descrever([a])}"` };
           saida.afirmacoes.push(a);
         }
@@ -660,6 +672,7 @@ const Interprete = (() => {
   // ── Perguntas ─────────────────────────────────────────────────────────────
   // falta: 'sujeito' | 'objecto' | 'circunstancia' | null (pergunta de sim ou não)
   function perguntar(entrada) {
+    entrada = Estrutura.canonico(String(entrada).split('?')[0] + '?');
     let ts = palavras(String(entrada).split('?')[0]).filter(t => !/^[.,;:!?()]$/.test(t.f) || t.f === ',');
     ts = inicial(ts);
     const tirar = re => { const m = ts.map(t => t.f).join(' ').match(re); if (m) ts = ts.slice(m[0].trim().split(' ').length); return !!m; };

@@ -280,6 +280,25 @@ const CASOS = [
     }
     return [mal.length === 0, `${linhas.length - mal.length}/${linhas.length} respostas${mal.map(m => '; ' + m).join('')}`];
   })]),
+  ['grafo_de_conceitos_coincide_com_as_proposicoes', 'integridade', () => com(async a => {
+    // Cada passo muda as proposições por um caminho diferente; o grafo tem de acompanhar todos
+    const mal = [], ver = async passo => {
+      const r = await a.lab.noWorker(() => ({ mal: Conceitos.verificar(), nos: PropositionStore.todas().filter(p => p.state !== 'archived').map(p => [p.id, Conceitos.nosDe(p.id).length]), antigos: brain.nodes.size, resumo: JSON.stringify(Conceitos.resumo()) }));
+      if (r.mal.length) mal.push(`${passo}: ${r.mal.slice(0, 3)}`); if (r.nos.some(([, n]) => !n)) mal.push(`${passo}: proposição sem nós`); if (r.antigos) mal.push(`${passo}: criou ${r.antigos} nós com frases`); return r;
+    };
+    for (const f of ['Marte é um planeta.', 'Os planetas são corpos celestes.', 'Júpiter tem 95 luas.', 'Os pinguins não voam.', 'Quando chove, o rio enche.', 'A água pode congelar.', 'O sal é um metal.', 'O sal é um metal?', 'Quem é Marte?']) await a.perguntar(f);
+    await ver('ensinar'); await a.inferir(); await ver('inferir');
+    await a.corrigir('O sal é um metal', 'O sal é um mineral'); await ver('corrigir');
+    const metal = await a.lab.noWorker(() => Conceitos.ligacoesDe('metal').length); if (metal) mal.push('uma ligação corrigida continua válida');
+    await a.perguntar('Marte não é um planeta.'); await ver('contradizer');
+    await a.perguntar('Acho que o Rui é médico.'); await ver('hipótese'); await a.perguntar('/confirmar:"o Rui é médico"'); await ver('confirmar');
+    await a.perguntar('/forget:"rio"'); await ver('esquecer');
+    await a.lab.noWorker(() => { const p = PropositionStore.todas().find(p => p.subject === 'pinguins'); p.state = 'deprecated'; p.deprecatedAt = 1; p.fireCount = 0; PropositionStore.purgeDeprecated(0, 5); });
+    await ver('arquivar'); if (await a.lab.noWorker(() => !!Conceitos.no('pinguins'))) mal.push('o nó ficou depois de a sua proposição ser arquivada');
+    const antes = (await ver('fim')).resumo; await a.reabrir(); const depois = (await ver('reabrir')).resumo; if (antes !== depois) mal.push(`ao reabrir: ${antes} → ${depois}`);
+    const { texto } = await a.perguntar('/grafo:"Júpiter"'); if (!/HAS \(ter\) → lua \(quantos: 95; ensinado, p_/.test(texto)) mal.push(`"${texto}"`);
+    return [mal.length === 0, mal.join('; ') || `sem órfãos em 9 passos; ${depois}`];
+  })],
   ['falha_de_rede_nao_muda_as_respostas', 'carga', async () => {
     // Uma falha passageira é repetida; uma falha que fica fecha a conversa, em vez de responder sem os factos
     const fs = require('fs'), alvo = 'aio-patch-propositions.js', bom = fs.readFileSync(require('path').join(__dirname, '..', 'Lab', alvo), 'utf8');

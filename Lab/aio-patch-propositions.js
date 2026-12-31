@@ -1292,6 +1292,7 @@ const PropositionStore = (() => {
   // inteiro vivia só em memória e desaparecia a cada reload do worker.
   async function _persistProp(prop) {
     if (prop.source !== 'inferred') _motor = null; // mudou a memória de onde saem as premissas
+    Conceitos.actualizar(prop);                    // o grafo acompanha todas as mudanças
     try {
       await DB.open();
       await DB.propositions.put(prop);
@@ -1317,6 +1318,7 @@ const PropositionStore = (() => {
         }
         _props.set(p.id, p);
         _index(p);
+        Conceitos.actualizar(p);
         if (p.id) {
           const num = parseInt(p.id.split('_')[1]);
           if (!isNaN(num) && num >= _nextId) _nextId = num + 1;
@@ -1356,7 +1358,7 @@ const PropositionStore = (() => {
   const api = {
     teach, queryRelevant, queryBySubject, queryByObject, queryByRelation,
     runInference, warmup, stats, all, getActiveConflict, teachStructured,
-    deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, find, confirmClaim, pending, migrateLegacy,
+    deprecate, purgeDeprecated, disputeProp, parse, procurar, entidade: _pessoa, get: id => _props.get(id) || null, todas: () => [..._props.values()], serve: id => _usable(_props.get(id)), find, confirmClaim, pending, migrateLegacy,
     definicaoDe, avisosDeRegra, chave: _chave, sobre, conceitos, nomeDe, membros, agentes, acima, caminho, regrasDe, ensinados,
     provar, herdados, regraContrariada, excepcaoDe, comum, parecida,
     markUsed(p) { p.fireCount++; p.lastUsed = Date.now(); _persistProp(p); },

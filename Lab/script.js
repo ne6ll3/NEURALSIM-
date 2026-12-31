@@ -17,12 +17,12 @@ const MAX_ACTIV  = 150;
 
 // ── Worker bootstrap ──────────────────────────────────────────────────────────
 const LEXICO = ['lexico-pt-dados', 'lexico-pt-angola'];
-const PATCHES = ['lexico', 'numeros', 'estrutura', 'interprete', 'raciocinio', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'tempo', 'explorar',
+const PATCHES = ['lexico', 'numeros', 'estrutura', 'interprete', 'raciocinio', 'conceitos', 'context', 'semanticwalker', 'semantic-depth', 'orchestration', 'propositions', 'entityframe', 'quantity', 'tempo', 'explorar',
   'commands', 'patternlayer', 'import', 'reconciliation', 'antipattern', 'backup'].map(n => 'aio-patch-' + n);
 let modoSeguro = false, tentativas = 0;
 // Muda sempre que muda um ficheiro do agente. Sem isto, logo a seguir a uma actualização
 // o telemóvel pode juntar ficheiros novos com antigos que ainda tem guardados.
-const VERSAO = '61874e66c5';
+const VERSAO = 'b070d34be5';
 
 function initWorker() {
   try {
@@ -101,8 +101,8 @@ function onWorkerMessage(e) {
       // Só com o núcleo, as respostas não vêm do que foi ensinado: não se conversa
       if (modoSeguro) setStatus('', 'modo seguro'); else setStatus('alive', 'pronto');
       document.getElementById('btn-send').disabled = modoSeguro;
-      addSystemMsg('Agente iniciado. ' + (msg.data?.nodeCount||0) + ' nós carregados.');
-      log('success', 'INIT', 'Agente pronto. Nós: ' + (msg.data?.nodeCount||0));
+      addSystemMsg('Agente iniciado.');
+      log('success', 'INIT', 'Agente pronto. Nós antigos guardados: ' + (msg.data?.nodeCount||0));
       break;
 
     case 'decision':

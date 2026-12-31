@@ -3123,7 +3123,8 @@ self.onmessage = async function(e) {
 
       if (decision.type !== 'zap') {
         // 5. Cria nó com identidade geométrica real
-        if (inputStr.trim() && !soLer) {
+        // Só sem o grafo de conceitos: com ele, um nó é um conceito e não uma mensagem
+        if (inputStr.trim() && !soLer && typeof Conceitos === 'undefined') {
           // Calcula ψ da frase inteira
           const contextoAgente = { W_estado: Metacognition.W_estado, frustration: Metacognition.frustration };
           const phrasePsi = SemanticTokenizer.synthesizePhraseGeometry(semanticTokens, contextoAgente);
@@ -3289,7 +3290,7 @@ self.onmessage = async function(e) {
 
       brain.memoryManager.recordAction(chatDecision.action||'unknown', chatDecision.confidence||0, chatDecision.dominantLobe||'unknown', cycle);
 
-      if (chatInput.trim() && !cSoLer) {
+      if (chatInput.trim() && !cSoLer && typeof Conceitos === 'undefined') {
         const contextoAgente = { W_estado:Metacognition.W_estado, frustration:Metacognition.frustration };
         const phrasePsi = SemanticTokenizer.synthesizePhraseGeometry(cTokens, contextoAgente);
         const chatSig = { lexical:chatInput.trim().substring(0,80), tokens:cTokens.map(t=>t.form), psiTokens:cTokens, psi:phrasePsi };

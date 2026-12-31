@@ -1489,7 +1489,7 @@ const PropResponseBuilder = (() => {
   function comReserva(q, r) {
     const sim = (r.veredicto === 1) !== !!q.negada, c = conclusao(q, r.veredicto === 1);
     const fora = r.noO || !r.no || r.no === PropositionStore.chave(q.sujeito.texto) ? [] : [...new Set(PropositionStore.membros(r.no, q, -r.veredicto).map(m => m.nome))].slice(0, 3);
-    return pacote(`Em princípio, ${sim ? 'sim' : 'não'}${c ? ': ' + c : ''}, porque ${razoes(r.premissas)}. ${r.regras.includes('transitiva') ? 'Segue-se de uma cadeia, e pode haver excepções' : 'É uma regra geral e pode haver excepções'}${fora.length ? ` (já conheço: ${enumerar(fora.map(inicioMinusculo))})` : ''}.`, r);
+    return pacote(`Em princípio, ${sim ? 'sim' : 'não'}${c ? ': ' + c : ''}, porque ${razoes(r.premissas)}. ${r.regras.includes('transitiva') ? 'Segue-se de uma cadeia' : 'É uma regra geral'} (${enumerar(r.regras.map(x => CATALOGO[x].nome))}) e pode haver excepções${fora.length ? ` (já conheço: ${enumerar(fora.map(inicioMinusculo))})` : ''}.`, r);
   }
   // A causa B e B causa C: a cadeia é uma pista, e não uma prova
   function soCadeia(q, ps) {
